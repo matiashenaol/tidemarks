@@ -55,6 +55,13 @@ final class AppState: ObservableObject {
             restartAutoSyncTimer()
         }
     }
+    @Published var autoCheckUpdates: Bool = true {
+        didSet {
+            try? store.setKV("auto_check_updates", autoCheckUpdates ? "1" : "0")
+        }
+    }
+    @Published var updateStatus: UpdateCheckResult = .idle
+    @Published var dismissedUpdateVersion: String?
 
     private var autoSyncTask: Task<Void, Never>?
 
@@ -98,11 +105,17 @@ final class AppState: ObservableObject {
         if let savedInterval = try? store.getKV("auto_sync_interval_minutes"), let mins = Int(savedInterval), [2, 5, 15, 30].contains(mins) {
             self.autoSyncIntervalMinutes = mins
         }
+        if let savedUpdateCheck = try? store.getKV("auto_check_updates") {
+            self.autoCheckUpdates = (savedUpdateCheck == "1")
+        }
         self.nativeBridgeInstalled = NativeMessagingInstaller.isInstalled(for: .chrome) || NativeMessagingInstaller.isInstalled(for: .brave)
 
         reloadStoredData()
         Task { await refreshStatus() }
         restartAutoSyncTimer()
+        if autoCheckUpdates {
+            Task { await checkForUpdates(silent: true) }
+        }
     }
 
     var t: L10n { L10n(language) }
@@ -256,6 +269,22 @@ final class AppState: ObservableObject {
 
     func openSupportPage() {
         NSWorkspace.shared.open(Self.supportURL)
+    }
+
+    func checkForUpdates(silent: Bool = false) async {
+        if !silent { updateStatus = .checking }
+        let res = await UpdateChecker.checkForUpdates()
+        if silent {
+            if case .updateAvailable = res {
+                updateStatus = res
+            }
+        } else {
+            updateStatus = res
+        }
+    }
+
+    func openUpdateRelease(_ info: AppUpdateInfo) {
+        NSWorkspace.shared.open(info.releaseURL)
     }
 
     func openFullDiskAccessSettings() {

@@ -5,7 +5,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 RELEASE_DIR="$PROJECT_ROOT/release"
 APP_NAME="Tidemarks"
-VERSION="1.0.0"
+VERSION="${VERSION:-1.0.0}"
+ARCH="$(uname -m)"
 APP_BUNDLE="$RELEASE_DIR/${APP_NAME}.app"
 
 cd "$PROJECT_ROOT"
@@ -13,7 +14,7 @@ cd "$PROJECT_ROOT"
 echo "── Running test suite..."
 swift test
 
-echo "── Building release binaries (x86_64)..."
+echo "── Building release binaries (${ARCH})..."
 swift build -c release -Xswiftc -file-prefix-map -Xswiftc "${PROJECT_ROOT}=."
 
 BIN_DIR="$(swift build -c release --show-bin-path)"

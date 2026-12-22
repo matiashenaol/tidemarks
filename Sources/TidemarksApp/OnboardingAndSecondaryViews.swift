@@ -379,6 +379,19 @@ struct SecondaryViews {
                     }
                 }
 
+                Section(app.t.updatesSection) {
+                    Toggle(app.t.autoCheckUpdates, isOn: $app.autoCheckUpdates)
+                    LabeledContent(app.t.currentVersionLabel(UpdateChecker.currentVersion)) {
+                        HStack(spacing: 10) {
+                            updateStatusLabel
+                            Button(app.t.checkForUpdatesBtn) {
+                                Task { await app.checkForUpdates(silent: false) }
+                            }
+                            .disabled(app.updateStatus == .checking)
+                        }
+                    }
+                }
+
                 Section(app.t.supportSection) {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(app.t.supportDesc)
@@ -403,6 +416,33 @@ struct SecondaryViews {
                 Button(app.t.cancel, role: .cancel) {}
             } message: {
                 Text(app.t.resetAlertMsg)
+            }
+        }
+
+        @ViewBuilder
+        private var updateStatusLabel: some View {
+            switch app.updateStatus {
+            case .idle:
+                EmptyView()
+            case .checking:
+                Text(app.t.checkingUpdates)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            case let .upToDate(cur):
+                Text(app.t.upToDateMsg(cur))
+                    .font(.caption)
+                    .foregroundStyle(.green)
+            case let .updateAvailable(info):
+                Button(app.t.downloadUpdate) {
+                    app.openUpdateRelease(info)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+            case let .failed(msg):
+                Text(msg)
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .lineLimit(1)
             }
         }
     }

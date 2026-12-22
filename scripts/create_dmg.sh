@@ -5,9 +5,10 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 RELEASE_DIR="$PROJECT_ROOT/release"
 APP_NAME="Tidemarks"
-VERSION="1.0.0"
+VERSION="${VERSION:-1.0.0}"
+ARCH="$(uname -m)"
 APP_BUNDLE="$RELEASE_DIR/${APP_NAME}.app"
-DMG_PATH="$RELEASE_DIR/${APP_NAME}-${VERSION}-x86_64.dmg"
+DMG_PATH="$RELEASE_DIR/${APP_NAME}-${VERSION}-${ARCH}.dmg"
 STAGING="$RELEASE_DIR/.dmg_staging"
 
 if [[ ! -d "$APP_BUNDLE" ]]; then

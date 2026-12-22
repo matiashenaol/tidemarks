@@ -8,6 +8,9 @@ struct DashboardView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 headerSection
+                if case let .updateAvailable(info) = app.updateStatus, app.dismissedUpdateVersion != info.latestVersion {
+                    updateBannerView(info)
+                }
                 if let banner = app.statusBanner {
                     statusBannerView(isError: banner.isError, message: banner.message)
                 }
@@ -54,6 +57,35 @@ struct DashboardView: View {
                 .padding(.vertical, 5)
                 .background(.quaternary.opacity(0.6), in: Capsule())
         }
+    }
+
+    private func updateBannerView(_ info: AppUpdateInfo) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "arrow.down.circle.fill")
+                .foregroundStyle(Color.accentColor)
+            Text(app.t.updateAvailableBanner(info.latestVersion))
+                .font(.callout.weight(.medium))
+            Spacer()
+            Button(app.t.downloadUpdate) {
+                app.openUpdateRelease(info)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.small)
+            Button {
+                app.dismissedUpdateVersion = info.latestVersion
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.caption.weight(.semibold))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+        }
+        .padding(12)
+        .background(Color.accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .stroke(Color.accentColor.opacity(0.30), lineWidth: 1)
+        )
     }
 
     private func statusBannerView(isError: Bool, message: String) -> some View {

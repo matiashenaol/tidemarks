@@ -4,7 +4,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 RELEASE_DIR="$PROJECT_ROOT/release"
-VERSION="1.0.0"
+VERSION="${VERSION:-1.0.0}"
 ZIP_PATH="$RELEASE_DIR/tidemarks-chrome-store-${VERSION}.zip"
 STAGING="$RELEASE_DIR/.ext_staging"
 

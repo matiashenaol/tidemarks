@@ -277,4 +277,16 @@ struct L10n {
         s("Auto-sync paused: mass-deletion safety brake triggered. Review and confirm below.",
           "Auto-sync pausado: se activó el freno anti-borrado masivo. Revisa y confirma abajo.")
     }
+
+    // MARK: - Updates
+    var updatesSection: String { s("Updates", "Actualizaciones") }
+    var autoCheckUpdates: String { s("Check for updates automatically", "Buscar actualizaciones automáticamente") }
+    var checkForUpdatesBtn: String { s("Check Now", "Buscar ahora") }
+    var checkingUpdates: String { s("Checking...", "Buscando...") }
+    func currentVersionLabel(_ v: String) -> String { s("Version \(v)", "Versión \(v)") }
+    func upToDateMsg(_ v: String) -> String { s("You're up to date (v\(v)).", "Estás en la última versión (v\(v)).") }
+    func updateAvailableBanner(_ v: String) -> String {
+        s("Tidemarks v\(v) is available.", "Nueva versión Tidemarks v\(v) disponible.")
+    }
+    var downloadUpdate: String { s("Download Update", "Descargar actualización") }
 }
