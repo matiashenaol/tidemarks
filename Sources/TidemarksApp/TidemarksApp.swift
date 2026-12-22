@@ -7,7 +7,7 @@ struct TidemarksApp: App {
     @StateObject private var appState = AppState()
 
     var body: some Scene {
-        WindowGroup("Tidemarks") {
+        WindowGroup("Tidemarks", id: "main") {
             ContentView()
                 .environmentObject(appState)
                 .frame(minWidth: 820, minHeight: 540)
@@ -17,6 +17,48 @@ struct TidemarksApp: App {
                 }
         }
         .windowResizability(.contentMinSize)
+
+        MenuBarExtra("Tidemarks", systemImage: "bookmark.circle.fill") {
+            MenuBarMenuView()
+                .environmentObject(appState)
+        }
+    }
+}
+
+struct MenuBarMenuView: View {
+    @EnvironmentObject var app: AppState
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Text(app.autoSyncEnabled ? app.t.autoSyncActiveBadge(app.autoSyncIntervalMinutes) : app.t.autoSyncOffBadge)
+        if let last = app.history.first {
+            Text(app.t.lastSync(last.completedAt.formatted(date: .omitted, time: .shortened)))
+        }
+        Divider()
+        Button(app.t.openWindow) {
+            NSApp.setActivationPolicy(.regular)
+            openWindow(id: "main")
+            NSApp.activate(ignoringOtherApps: true)
+        }
+        Button(app.t.syncNow) {
+            Task {
+                if (try? app.store.loadBaseTree()) != nil {
+                    await app.runAutoSyncTick()
+                } else {
+                    NSApp.setActivationPolicy(.regular)
+                    openWindow(id: "main")
+                    NSApp.activate(ignoringOtherApps: true)
+                    await app.prepareSync()
+                }
+            }
+        }
+        .disabled(app.isBusy)
+        Toggle(app.t.autoSyncToggle, isOn: $app.autoSyncEnabled)
+        Divider()
+        Button(app.t.quitApp) {
+            NSApp.terminate(nil)
+        }
+        .keyboardShortcut("q")
     }
 }
 
@@ -27,7 +69,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        true
+        // Keep running quietly in the menu bar when keep_in_menu_bar is enabled (default: true)
+        if UserDefaults.standard.object(forKey: "keep_in_menu_bar") == nil {
+            return false
+        }
+        return !UserDefaults.standard.bool(forKey: "keep_in_menu_bar")
     }
 }
 

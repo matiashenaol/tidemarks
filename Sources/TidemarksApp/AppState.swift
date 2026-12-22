@@ -1,6 +1,7 @@
 import Foundation
 import AppKit
 import SwiftUI
+import ServiceManagement
 import TidemarksCore
 
 @MainActor
@@ -58,6 +59,17 @@ final class AppState: ObservableObject {
     @Published var autoCheckUpdates: Bool = true {
         didSet {
             try? store.setKV("auto_check_updates", autoCheckUpdates ? "1" : "0")
+        }
+    }
+    @Published var keepInMenuBar: Bool = true {
+        didSet {
+            try? store.setKV("keep_in_menu_bar", keepInMenuBar ? "1" : "0")
+            UserDefaults.standard.set(keepInMenuBar, forKey: "keep_in_menu_bar")
+        }
+    }
+    @Published var launchAtLogin: Bool = false {
+        didSet {
+            applyLaunchAtLogin(launchAtLogin)
         }
     }
     @Published var updateStatus: UpdateCheckResult = .idle
@@ -123,6 +135,13 @@ final class AppState: ObservableObject {
         if let savedUpdateCheck = try? store.getKV("auto_check_updates") {
             self.autoCheckUpdates = (savedUpdateCheck == "1")
         }
+        if let savedMenuBar = try? store.getKV("keep_in_menu_bar") {
+            self.keepInMenuBar = (savedMenuBar == "1")
+        } else {
+            self.keepInMenuBar = true
+        }
+        UserDefaults.standard.set(self.keepInMenuBar, forKey: "keep_in_menu_bar")
+        self.launchAtLogin = (SMAppService.mainApp.status == .enabled)
         self.nativeBridgeInstalled = NativeMessagingInstaller.isInstalled(for: .chrome) || NativeMessagingInstaller.isInstalled(for: .brave)
 
         reloadStoredData()
@@ -272,10 +291,30 @@ final class AppState: ObservableObject {
         }
     }
 
-    func completeOnboarding() {
+    func completeOnboarding(enableAutoSync: Bool = true, enableMenuBar: Bool = true, enableLaunchAtLogin: Bool = true) {
+        self.autoSyncEnabled = enableAutoSync
+        self.keepInMenuBar = enableMenuBar
+        self.launchAtLogin = enableLaunchAtLogin
+        self.autoCheckUpdates = true
         try? store.setKV("onboarding_done", "1")
         showOnboarding = false
         Task { await refreshStatus() }
+    }
+
+    private func applyLaunchAtLogin(_ enabled: Bool) {
+        do {
+            if enabled {
+                if SMAppService.mainApp.status != .enabled {
+                    try SMAppService.mainApp.register()
+                }
+            } else {
+                if SMAppService.mainApp.status == .enabled {
+                    try SMAppService.mainApp.unregister()
+                }
+            }
+        } catch {
+            // Gracefully ignore when launched from an unsigned dev build outside /Applications
+        }
     }
 
     // MARK: - System & Integration Helpers

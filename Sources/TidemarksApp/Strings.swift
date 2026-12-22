@@ -289,4 +289,26 @@ struct L10n {
         s("Tidemarks v\(v) is available.", "Nueva versión Tidemarks v\(v) disponible.")
     }
     var downloadUpdate: String { s("Download Update", "Descargar actualización") }
+
+    // MARK: - Menu Bar & Login Item
+    var launchAtLogin: String { s("Launch Tidemarks at login", "Abrir Tidemarks al iniciar el Mac") }
+    var keepInMenuBar: String { s("Keep running in Menu Bar when closed", "Seguir en la barra de menús al cerrar la ventana") }
+    var openWindow: String { s("Open Tidemarks", "Abrir Tidemarks") }
+    var quitApp: String { s("Quit Tidemarks", "Salir de Tidemarks") }
+    var onboardingAutoEnableTitle: String {
+        s("Full Experience (recommended — enabled on finish):",
+          "Experiencia completa (recomendado — se activa al empezar):")
+    }
+    var onboardingOptAutoSync: String {
+        s("Automatic sync (every 5 min & on bookmark changes)",
+          "Sincronización automática (cada 5 min y al cambiar marcadores)")
+    }
+    var onboardingOptMenuBar: String {
+        s("Keep running quietly in the Menu Bar",
+          "Seguir activo en segundo plano en la barra de menús")
+    }
+    var onboardingOptLogin: String {
+        s("Start automatically when Mac turns on",
+          "Iniciar automáticamente al encender el Mac")
+    }
 }

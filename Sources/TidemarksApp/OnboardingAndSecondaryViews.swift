@@ -4,6 +4,9 @@ import TidemarksCore
 struct OnboardingView: View {
     @EnvironmentObject var app: AppState
     @State private var step = 0
+    @State private var optAutoSync = true
+    @State private var optMenuBar = true
+    @State private var optLaunchAtLogin = true
 
     var body: some View {
         VStack(spacing: 0) {
@@ -38,13 +41,19 @@ struct OnboardingView: View {
                     Button(app.t.continueBtn) { step += 1 }
                         .buttonStyle(.borderedProminent)
                 } else {
-                    Button(app.t.getStarted) { app.completeOnboarding() }
-                        .buttonStyle(.borderedProminent)
+                    Button(app.t.getStarted) {
+                        app.completeOnboarding(
+                            enableAutoSync: optAutoSync,
+                            enableMenuBar: optMenuBar,
+                            enableLaunchAtLogin: optLaunchAtLogin
+                        )
+                    }
+                    .buttonStyle(.borderedProminent)
                 }
             }
             .padding(18)
         }
-        .frame(width: 540, height: 420)
+        .frame(width: 560, height: 470)
     }
 
     private var welcomeStep: some View {
@@ -141,6 +150,17 @@ struct OnboardingView: View {
             }
             .font(.caption)
             .foregroundStyle(.secondary)
+
+            Divider()
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text(app.t.onboardingAutoEnableTitle)
+                    .font(.caption.weight(.semibold))
+                Toggle(app.t.onboardingOptAutoSync, isOn: $optAutoSync)
+                Toggle(app.t.onboardingOptMenuBar, isOn: $optMenuBar)
+                Toggle(app.t.onboardingOptLogin, isOn: $optLaunchAtLogin)
+            }
+            .font(.caption)
         }
     }
 }
@@ -322,6 +342,8 @@ struct SecondaryViews {
                         }
                     }
                     .pickerStyle(.segmented)
+                    Toggle(app.t.keepInMenuBar, isOn: $app.keepInMenuBar)
+                    Toggle(app.t.launchAtLogin, isOn: $app.launchAtLogin)
                 }
 
                 Section(app.t.autoSyncSection) {
