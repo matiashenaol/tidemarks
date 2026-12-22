@@ -413,9 +413,20 @@ struct BrowserCardView: View {
             }
 
         case let .browserMustClose(msg):
-            Text(msg)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(msg)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                if source == .safari {
+                    Button(app.t.quitSafariAndSync) {
+                        Task { await app.quitSafariSyncAndReopen() }
+                    }
+                    .buttonStyle(.link)
+                    .font(.caption)
+                    .disabled(app.isBusy)
+                }
+            }
 
         case let .extensionNotConnected(msg):
             VStack(alignment: .leading, spacing: 6) {

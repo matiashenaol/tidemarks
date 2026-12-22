@@ -18,7 +18,7 @@ struct TidemarksApp: App {
         }
         .windowResizability(.contentMinSize)
 
-        MenuBarExtra("Tidemarks", systemImage: "bookmark.circle.fill") {
+        MenuBarExtra("Tidemarks", systemImage: "bookmark.circle.fill", isInserted: $appState.showMenuBarIcon) {
             MenuBarMenuView()
                 .environmentObject(appState)
         }
@@ -69,12 +69,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        // Keep running quietly in the menu bar when keep_in_menu_bar is enabled (default: true)
+        // Keep running quietly in background when keep_in_menu_bar is enabled (default: true)
         if UserDefaults.standard.object(forKey: "keep_in_menu_bar") == nil {
             return false
         }
         return !UserDefaults.standard.bool(forKey: "keep_in_menu_bar")
     }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag {
+            NotificationCenter.default.post(name: .tidemarksReopenMainWindow, object: nil)
+        }
+        return true
+    }
+}
+
+extension Notification.Name {
+    static let tidemarksReopenMainWindow = Notification.Name("tidemarksReopenMainWindow")
 }
 
 struct ContentView: View {

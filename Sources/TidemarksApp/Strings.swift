@@ -292,7 +292,9 @@ struct L10n {
 
     // MARK: - Menu Bar & Login Item
     var launchAtLogin: String { s("Launch Tidemarks at login", "Abrir Tidemarks al iniciar el Mac") }
-    var keepInMenuBar: String { s("Keep running in Menu Bar when closed", "Seguir en la barra de menús al cerrar la ventana") }
+    var keepInMenuBar: String { s("Keep running in background when closed", "Seguir en segundo plano al cerrar la ventana") }
+    var showMenuBarIcon: String { s("Show icon in Menu Bar", "Mostrar icono en la barra de menús") }
+    var quitSafariAndSync: String { s("Quit Safari & Sync", "Cerrar Safari y sincronizar") }
     var openWindow: String { s("Open Tidemarks", "Abrir Tidemarks") }
     var quitApp: String { s("Quit Tidemarks", "Salir de Tidemarks") }
     var onboardingAutoEnableTitle: String {

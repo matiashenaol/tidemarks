@@ -67,6 +67,11 @@ final class AppState: ObservableObject {
             UserDefaults.standard.set(keepInMenuBar, forKey: "keep_in_menu_bar")
         }
     }
+    @Published var showMenuBarIcon: Bool = true {
+        didSet {
+            try? store.setKV("show_menu_bar_icon", showMenuBarIcon ? "1" : "0")
+        }
+    }
     @Published var launchAtLogin: Bool = false {
         didSet {
             applyLaunchAtLogin(launchAtLogin)
@@ -76,6 +81,7 @@ final class AppState: ObservableObject {
     @Published var dismissedUpdateVersion: String?
 
     private var autoSyncTask: Task<Void, Never>?
+    private var safariObservers: [NSObjectProtocol] = []
 
     let store: StateStore
     let engine: SyncEngine
@@ -140,6 +146,11 @@ final class AppState: ObservableObject {
         } else {
             self.keepInMenuBar = true
         }
+        if let savedShowIcon = try? store.getKV("show_menu_bar_icon") {
+            self.showMenuBarIcon = (savedShowIcon == "1")
+        } else {
+            self.showMenuBarIcon = true
+        }
         UserDefaults.standard.set(self.keepInMenuBar, forKey: "keep_in_menu_bar")
         self.launchAtLogin = (SMAppService.mainApp.status == .enabled)
         self.nativeBridgeInstalled = NativeMessagingInstaller.isInstalled(for: .chrome) || NativeMessagingInstaller.isInstalled(for: .brave)
@@ -147,6 +158,7 @@ final class AppState: ObservableObject {
         reloadStoredData()
         Task { await refreshStatus() }
         restartAutoSyncTimer()
+        setupSafariLifecycleObservers()
         if autoCheckUpdates {
             Task { await checkForUpdates(silent: true) }
         }
@@ -314,6 +326,69 @@ final class AppState: ObservableObject {
             }
         } catch {
             // Gracefully ignore when launched from an unsigned dev build outside /Applications
+        }
+    }
+
+    // MARK: - Safari Lifecycle & 1-Click Quit+Sync
+
+    private func setupSafariLifecycleObservers() {
+        let nc = NSWorkspace.shared.notificationCenter
+
+        let termObs = nc.addObserver(
+            forName: NSWorkspace.didTerminateApplicationNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                  app.bundleIdentifier == SourceID.safari.bundleIdentifier else { return }
+            Task { @MainActor [weak self] in
+                // Give Safari 1.5s to finish flushing Bookmarks.plist to disk
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                await self?.refreshStatus()
+                await self?.runAutoSyncTick()
+            }
+        }
+
+        let launchObs = nc.addObserver(
+            forName: NSWorkspace.didLaunchApplicationNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                  app.bundleIdentifier == SourceID.safari.bundleIdentifier else { return }
+            Task { @MainActor [weak self] in
+                await self?.refreshStatus()
+            }
+        }
+
+        safariObservers = [termObs, launchObs]
+    }
+
+    func quitSafariSyncAndReopen() async {
+        guard !isBusy else { return }
+        let safariApps = NSRunningApplication.runningApplications(withBundleIdentifier: SourceID.safari.bundleIdentifier)
+        for s in safariApps {
+            s.terminate()
+        }
+        // Wait up to 4 seconds for Safari to exit cleanly
+        for _ in 0..<20 {
+            if !SafariStore.isSafariRunning() { break }
+            try? await Task.sleep(nanoseconds: 200_000_000)
+        }
+        try? await Task.sleep(nanoseconds: 800_000_000)
+        await refreshStatus()
+
+        if !SafariStore.isSafariRunning() {
+            if (try? store.loadBaseTree()) != nil {
+                await runAutoSyncTick()
+            } else {
+                await prepareSync()
+            }
+            if let safariURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: SourceID.safari.bundleIdentifier) {
+                let config = NSWorkspace.OpenConfiguration()
+                config.activates = false
+                try? await NSWorkspace.shared.openApplication(at: safariURL, configuration: config)
+            }
         }
     }
 

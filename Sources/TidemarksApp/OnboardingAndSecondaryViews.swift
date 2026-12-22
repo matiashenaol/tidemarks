@@ -343,6 +343,7 @@ struct SecondaryViews {
                     }
                     .pickerStyle(.segmented)
                     Toggle(app.t.keepInMenuBar, isOn: $app.keepInMenuBar)
+                    Toggle(app.t.showMenuBarIcon, isOn: $app.showMenuBarIcon)
                     Toggle(app.t.launchAtLogin, isOn: $app.launchAtLogin)
                 }
 
