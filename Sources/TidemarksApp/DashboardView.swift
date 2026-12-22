@@ -170,6 +170,24 @@ struct DashboardView: View {
                 .disabled(app.isBusy || app.readySources.count < 2)
             }
 
+            if !app.hasCompletedFirstSync {
+                HStack(spacing: 10) {
+                    Text(app.t.firstSyncStrategyLabel)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Picker("", selection: $app.firstSyncStrategy) {
+                        Text(app.t.strategySafeUnion).tag(FirstSyncStrategy.safeUnion)
+                        ForEach(SourceID.allCases, id: \.self) { src in
+                            Text(app.t.strategyMaster(src.displayName)).tag(FirstSyncStrategy.master(src))
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .frame(maxWidth: 240)
+                    Spacer()
+                }
+            }
+
             Divider()
 
             HStack {

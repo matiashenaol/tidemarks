@@ -74,7 +74,13 @@ public enum Reconciler {
     ///   - nativeOf: current ID → native ID.
     ///   - rootNative: native IDs of the browser's roots.
     ///   - target: desired tree.
-    public static func reconcile(current: CanonTree, nativeOf: [String: String], rootNative: [RootKind: String], target: CanonTree) -> ReconcileResult {
+    public static func reconcile(
+        current: CanonTree,
+        nativeOf: [String: String],
+        rootNative: [RootKind: String],
+        target: CanonTree,
+        removeProvisional: Bool = false
+    ) -> ReconcileResult {
         var sim = current
         var created = Set<String>()
         var ops: [TreeOp] = []
@@ -113,10 +119,11 @@ public enum Reconciler {
             }
         }
 
-        // Removals: nodes Tidemarks knows about that are absent from the target.
+        // Removals: nodes Tidemarks knows about that are absent from the target
+        // (or also provisional nodes when explicitly running in Master mirror mode).
         var keptUnknown = 0
         let targetIDs = Set(target.items.keys)
-        let doomed = Set(sim.items.keys.filter { !targetIDs.contains($0) && !MappedSource.isProvisional($0) })
+        let doomed = Set(sim.items.keys.filter { !targetIDs.contains($0) && (removeProvisional || !MappedSource.isProvisional($0)) })
         // Walk in tree order so output is deterministic; only emit top-most nodes.
         var ordered: [String] = []
         for root in RootKind.allCases { ordered.append(contentsOf: sim.descendants(of: root.canonicalID)) }
@@ -124,7 +131,7 @@ public enum Reconciler {
             guard let item = sim.items[id] else { continue } // already gone with an ancestor
             if doomed.contains(item.parent) { continue }
             let subtree = sim.descendants(of: id)
-            if subtree.contains(where: { MappedSource.isProvisional($0) }) {
+            if !removeProvisional && subtree.contains(where: { MappedSource.isProvisional($0) }) {
                 keptUnknown += 1
                 continue
             }

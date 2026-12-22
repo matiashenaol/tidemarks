@@ -137,6 +137,8 @@ struct ContentView: View {
             switch app.selectedTab {
             case .overview:
                 DashboardView()
+            case .duplicates:
+                SecondaryViews.DuplicatesView()
             case .conflicts:
                 SecondaryViews.ConflictsView()
             case .backups:

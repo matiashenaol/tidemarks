@@ -2,12 +2,14 @@ import Foundation
 import AppKit
 import SwiftUI
 import ServiceManagement
+import UniformTypeIdentifiers
 import TidemarksCore
 
 @MainActor
 final class AppState: ObservableObject {
     enum Tab: String, CaseIterable, Identifiable {
         case overview = "Overview"
+        case duplicates = "Duplicates"
         case conflicts = "Conflicts"
         case backups = "Backups"
         case history = "History"
@@ -17,6 +19,7 @@ final class AppState: ObservableObject {
         var icon: String {
             switch self {
             case .overview: return "arrow.triangle.2.circlepath"
+            case .duplicates: return "doc.on.doc"
             case .conflicts: return "exclamationmark.triangle"
             case .backups: return "clock.arrow.circlepath"
             case .history: return "list.bullet.rectangle"
@@ -42,6 +45,9 @@ final class AppState: ObservableObject {
     @Published var history: [SyncHistoryEntry] = []
     @Published var conflicts: [SyncConflict] = []
     @Published var backups: [BackupRecord] = []
+    @Published var duplicateGroups: [DuplicateGroup] = []
+    @Published var firstSyncStrategy: FirstSyncStrategy = .safeUnion
+    @Published var hasCompletedFirstSync = false
     @Published var showOnboarding = false
     @Published var nativeBridgeInstalled = false
     @Published var autoSyncEnabled = false {
@@ -182,6 +188,9 @@ final class AppState: ObservableObject {
         history = (try? store.loadHistory(limit: 50)) ?? []
         conflicts = (try? store.loadConflicts(includeResolved: true)) ?? []
         backups = (try? store.loadBackups(limit: 100)) ?? []
+        let base = try? store.loadBaseTree()
+        hasCompletedFirstSync = (base != nil)
+        duplicateGroups = base.map { DuplicateScanner.scan(tree: $0) } ?? []
     }
 
     func refreshStatus() async {
@@ -208,7 +217,7 @@ final class AppState: ObservableObject {
         }
 
         do {
-            let plan = try await engine.plan(sources: ready)
+            let plan = try await engine.plan(sources: ready, firstSyncStrategy: firstSyncStrategy)
             self.currentPlan = plan
             if !plan.hasChanges && plan.conflicts.isEmpty {
                 statusBanner = (false, t.alreadyInSync)
@@ -387,7 +396,7 @@ final class AppState: ObservableObject {
             if let safariURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: SourceID.safari.bundleIdentifier) {
                 let config = NSWorkspace.OpenConfiguration()
                 config.activates = false
-                try? await NSWorkspace.shared.openApplication(at: safariURL, configuration: config)
+                _ = try? await NSWorkspace.shared.openApplication(at: safariURL, configuration: config)
             }
         }
     }
@@ -486,6 +495,87 @@ final class AppState: ObservableObject {
     func markConflictResolved(_ conflict: SyncConflict, note: String) {
         try? store.markConflictResolved(id: conflict.id, resolution: note)
         reloadStoredData()
+    }
+
+    func resolveConflict(_ conflict: SyncConflict, choosing side: ConflictSide) async {
+        guard !isBusy else { return }
+        let ready = readySources
+        guard !ready.isEmpty else {
+            statusBanner = (true, t.needTwoBrowsers)
+            return
+        }
+        isBusy = true
+        defer { isBusy = false }
+
+        do {
+            _ = try await engine.applyManualMutation(sources: ready) { tree in
+                if let chosen = side.item {
+                    if var existing = tree.items[conflict.tidemarksID] {
+                        existing.title = chosen.title
+                        existing.url = chosen.url
+                        tree.items[conflict.tidemarksID] = existing
+                        if existing.parent != chosen.parent && tree.contains(chosen.parent) {
+                            tree.move(conflict.tidemarksID, to: chosen.parent)
+                        }
+                    } else if tree.contains(chosen.parent) {
+                        tree.insert(conflict.tidemarksID, chosen)
+                    }
+                } else {
+                    tree.removeSubtree(conflict.tidemarksID)
+                }
+            }
+            try store.markConflictResolved(id: conflict.id, resolution: "Applied \(side.source.displayName) version")
+            reloadStoredData()
+            await refreshStatus()
+        } catch {
+            statusBanner = (true, error.localizedDescription)
+        }
+    }
+
+    func removeDuplicate(_ entry: DuplicateEntry) async {
+        guard !isBusy else { return }
+        let ready = readySources
+        guard !ready.isEmpty else {
+            statusBanner = (true, t.needTwoBrowsers)
+            return
+        }
+        isBusy = true
+        defer { isBusy = false }
+
+        do {
+            _ = try await engine.applyManualMutation(sources: ready) { tree in
+                tree.removeSubtree(entry.tidemarksID)
+            }
+            reloadStoredData()
+            await refreshStatus()
+            statusBanner = (false, t.duplicateRemovedMsg(entry.title))
+        } catch {
+            statusBanner = (true, error.localizedDescription)
+        }
+    }
+
+    func exportBookmarksHTML() async {
+        let html: String
+        if let base = try? store.loadBaseTree() {
+            html = HTMLExporter.export(tree: base)
+        } else if let firstReady = readySources.first, let srcTree = try? await firstReady.readTree() {
+            html = HTMLExporter.export(sourceTree: srcTree)
+        } else {
+            statusBanner = (true, t.noDuplicatesDesc)
+            return
+        }
+
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "tidemarks-bookmarks.html"
+        panel.allowedContentTypes = [.html]
+        if panel.runModal() == .OK, let url = panel.url {
+            do {
+                try html.write(to: url, atomically: true, encoding: .utf8)
+                statusBanner = (false, t.exportHTMLSuccess)
+            } catch {
+                statusBanner = (true, error.localizedDescription)
+            }
+        }
     }
 
     func resetSyncState() {

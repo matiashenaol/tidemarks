@@ -41,6 +41,7 @@ struct L10n {
     func tabTitle(_ tab: AppState.Tab) -> String {
         switch tab {
         case .overview: return s("Overview", "Resumen")
+        case .duplicates: return s("Duplicates", "Duplicados")
         case .conflicts: return s("Conflicts", "Conflictos")
         case .backups: return s("Backups", "Respaldos")
         case .history: return s("History", "Historial")
@@ -312,5 +313,36 @@ struct L10n {
     var onboardingOptLogin: String {
         s("Start automatically when Mac turns on",
           "Iniciar automáticamente al encender el Mac")
+    }
+
+    // MARK: - v1.3: Duplicates, HTML Export, Conflict Resolution, First-Sync Strategy
+    var duplicatesTitle: String { s("Duplicate Finder", "Limpiador de duplicados") }
+    var scanDuplicatesBtn: String { s("Scan Now", "Buscar duplicados") }
+    var noDuplicatesTitle: String { s("No Duplicates Found", "Sin duplicados") }
+    var noDuplicatesDesc: String {
+        s("Run a sync first, then scan to find bookmarks sharing the same URL across your folders.",
+          "Ejecuta una sincronización primero y luego escanea para encontrar marcadores con la misma URL.")
+    }
+    var removeDuplicateBtn: String { s("Remove Copy", "Eliminar copia") }
+    func duplicateRemovedMsg(_ title: String) -> String {
+        s("Removed duplicate \"\(title)\" across synced browsers (backup saved).",
+          "Se eliminó el duplicado \"\(title)\" en los navegadores sincronizados (respaldo guardado).")
+    }
+
+    var exportHTMLBtn: String { s("Export HTML", "Exportar HTML") }
+    var exportHTMLSuccess: String {
+        s("Bookmarks exported to standard HTML file.",
+          "Marcadores exportados en formato HTML estándar.")
+    }
+
+    func keepBrowserVersion(_ browser: String) -> String {
+        s("Use \(browser)", "Usar versión de \(browser)")
+    }
+    var keepBaseVersion: String { s("Keep Previous", "Conservar anterior") }
+
+    var firstSyncStrategyLabel: String { s("First sync mode:", "Modo primera sincronización:") }
+    var strategySafeUnion: String { s("Safe Union (merge all)", "Unión segura (mezclar todo)") }
+    func strategyMaster(_ browser: String) -> String {
+        s("Mirror \(browser) to others", "Usar \(browser) como maestro")
     }
 }

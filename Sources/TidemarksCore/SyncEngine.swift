@@ -1,5 +1,13 @@
 import Foundation
 
+/// Strategy used on the very first sync when no baseline snapshot exists yet.
+public enum FirstSyncStrategy: Hashable, Equatable, Sendable {
+    /// Combines all browsers without deleting anything (default, safest).
+    case safeUnion
+    /// Mirrors the chosen master browser to all other ready browsers (backs up first).
+    case master(SourceID)
+}
+
 /// Thresholds for the mass-deletion safety brake.
 public struct SafetyLimits: Sendable {
     public var maxAbsoluteDeletes: Int
@@ -69,7 +77,10 @@ public final class SyncEngine {
     }
 
     /// Computes a dry-run plan without modifying any browser or database state.
-    public func plan(sources: [any BookmarkSource]) async throws -> SyncPlan {
+    public func plan(
+        sources: [any BookmarkSource],
+        firstSyncStrategy: FirstSyncStrategy = .safeUnion
+    ) async throws -> SyncPlan {
         guard !isRunning else { throw SyncError.busy }
         let ordered = sources.sorted { $0.id < $1.id }
         guard ordered.count >= 2 else {
@@ -97,7 +108,16 @@ public final class SyncEngine {
         if let base = baseTree {
             mergeOutput = Merger.threeWayMerge(base: base, sources: mapped)
         } else {
-            mergeOutput = Merger.firstSyncUnion(sources: mapped)
+            switch firstSyncStrategy {
+            case .safeUnion:
+                mergeOutput = Merger.firstSyncUnion(sources: mapped)
+            case let .master(masterID):
+                if let masterMapped = mapped[masterID] {
+                    mergeOutput = Merger.firstSyncUnion(sources: [masterID: masterMapped])
+                } else {
+                    mergeOutput = Merger.firstSyncUnion(sources: mapped)
+                }
+            }
         }
 
         let problems = mergeOutput.target.validate()
@@ -117,17 +137,19 @@ public final class SyncEngine {
                     idMap.link(tid: tid, native: nativeID)
                 }
             }
+            let isMasterMirror = isFirst && (firstSyncStrategy != .safeUnion)
             let updatedMapped = try MappedSource.project(rawTrees[src.id]!, map: idMap, sourceID: src.id)
             let rec = Reconciler.reconcile(
                 current: updatedMapped.tree,
                 nativeOf: updatedMapped.nativeOf,
                 rootNative: updatedMapped.rootNative,
-                target: mergeOutput.target
+                target: mergeOutput.target,
+                removeProvisional: isMasterMirror
             )
             opsBySource[src.id] = rec.ops
             statsBySource[src.id] = rec.stats
 
-            if !isFirst && safetyLimits.triggersBrake(removed: rec.stats.removedNodes, existingCount: rawTrees[src.id]!.nodeCount) {
+            if (!isFirst || isMasterMirror) && safetyLimits.triggersBrake(removed: rec.stats.removedNodes, existingCount: rawTrees[src.id]!.nodeCount) {
                 brakeReasons.append("\(src.id.displayName): \(rec.stats.removedNodes) removals out of \(rawTrees[src.id]!.nodeCount)")
             }
         }
@@ -245,8 +267,68 @@ public final class SyncEngine {
     }
 
     /// Convenience: plans and applies in one step (used when no mass-delete confirmation is needed).
-    public func syncNow(sources: [any BookmarkSource], confirmMassDelete: Bool = false) async throws -> SyncOutcome {
-        let p = try await plan(sources: sources)
+    public func syncNow(
+        sources: [any BookmarkSource],
+        confirmMassDelete: Bool = false,
+        firstSyncStrategy: FirstSyncStrategy = .safeUnion
+    ) async throws -> SyncOutcome {
+        let p = try await plan(sources: sources, firstSyncStrategy: firstSyncStrategy)
         return try await apply(plan: p, sources: sources, confirmMassDelete: confirmMassDelete)
+    }
+
+    /// Applies an explicit user-approved tree mutation (e.g. removing chosen duplicates
+    /// or resolving a conflict by picking Side A / Side B) across all ready browsers with backups.
+    public func applyManualMutation(
+        sources: [any BookmarkSource],
+        mutate: (inout CanonTree) -> Void
+    ) async throws -> SyncOutcome {
+        guard !isRunning else { throw SyncError.busy }
+        guard var target = try store.loadBaseTree() else {
+            throw SyncError.invalidMergeResult("Run an initial sync before applying manual cleanups.")
+        }
+        mutate(&target)
+        let problems = target.validate()
+        if !problems.isEmpty {
+            throw SyncError.invalidMergeResult(problems.joined(separator: "; "))
+        }
+
+        let ordered = sources.sorted { $0.id < $1.id }
+        var fingerprints: [SourceID: String] = [:]
+        var opsBySource: [SourceID: [TreeOp]] = [:]
+        var statsBySource: [SourceID: OpStats] = [:]
+        var existingCounts: [SourceID: Int] = [:]
+
+        for src in ordered {
+            let tree = try await src.readTree()
+            fingerprints[src.id] = tree.fingerprint
+            existingCounts[src.id] = tree.nodeCount
+            let idMap = try store.loadIdentityMap(for: src.id)
+            let mapped = try MappedSource.project(tree, map: idMap, sourceID: src.id)
+            let rec = Reconciler.reconcile(
+                current: mapped.tree,
+                nativeOf: mapped.nativeOf,
+                rootNative: mapped.rootNative,
+                target: target
+            )
+            opsBySource[src.id] = rec.ops
+            statsBySource[src.id] = rec.stats
+        }
+
+        let manualPlan = SyncPlan(
+            id: UUID().uuidString,
+            createdAt: Date(),
+            isFirstSync: false,
+            sources: ordered.map(\.id),
+            fingerprints: fingerprints,
+            targetTree: target,
+            opsBySource: opsBySource,
+            statsBySource: statsBySource,
+            assignedIDs: [:],
+            conflicts: [],
+            requiresMassDeleteConfirmation: false,
+            massDeleteSummary: nil,
+            existingCounts: existingCounts
+        )
+        return try await apply(plan: manualPlan, sources: ordered, confirmMassDelete: true)
     }
 }

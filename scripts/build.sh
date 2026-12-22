@@ -62,9 +62,17 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
 </plist>
 EOF
 
-# Ad-hoc signature (NOT Developer ID signed or notarized)
-echo "── Applying ad-hoc signature..."
-codesign --force --deep --sign - "$APP_BUNDLE"
+# Persistent certificate signing when CODESIGN_IDENTITY is provided (works for
+# both self-signed persistent .p12 certs and Apple Developer ID certs); falls back to ad-hoc.
+SIGN_ID="${CODESIGN_IDENTITY:--}"
+if [[ "$SIGN_ID" == "-" ]]; then
+    echo "── Applying ad-hoc signature..."
+    codesign --force --deep --sign - "$APP_BUNDLE"
+else
+    echo "── Signing with persistent identity: $SIGN_ID..."
+    codesign --force --options runtime --sign "$SIGN_ID" "$APP_BUNDLE/Contents/MacOS/tidemarks-bridge"
+    codesign --force --options runtime --sign "$SIGN_ID" "$APP_BUNDLE"
+fi
 
 echo "✓ Built: $APP_BUNDLE"
 echo "  Architecture: $(file "$APP_BUNDLE/Contents/MacOS/Tidemarks")"

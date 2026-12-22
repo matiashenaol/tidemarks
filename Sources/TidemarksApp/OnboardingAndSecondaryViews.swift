@@ -225,6 +225,10 @@ struct SecondaryViews {
                     Text(app.t.localBackups)
                         .font(.title2.weight(.semibold))
                     Spacer()
+                    Button(app.t.exportHTMLBtn) {
+                        Task { await app.exportBookmarksHTML() }
+                    }
+                    .buttonStyle(.bordered)
                     Button(app.t.revealBackupFolder) { app.revealBackupFolder() }
                         .buttonStyle(.bordered)
                 }
@@ -311,12 +315,85 @@ struct SecondaryViews {
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             } else {
-                                Button(app.t.markReviewed) {
-                                    app.markConflictResolved(conflict, note: "Kept preserved base version")
+                                HStack(spacing: 8) {
+                                    Button(app.t.keepBrowserVersion(conflict.sideA.source.displayName)) {
+                                        Task { await app.resolveConflict(conflict, choosing: conflict.sideA) }
+                                    }
+                                    .buttonStyle(.borderedProminent)
+                                    .controlSize(.small)
+                                    .disabled(app.isBusy)
+
+                                    Button(app.t.keepBrowserVersion(conflict.sideB.source.displayName)) {
+                                        Task { await app.resolveConflict(conflict, choosing: conflict.sideB) }
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .controlSize(.small)
+                                    .disabled(app.isBusy)
+
+                                    Button(app.t.keepBaseVersion) {
+                                        app.markConflictResolved(conflict, note: "Kept preserved base version")
+                                    }
+                                    .buttonStyle(.borderless)
+                                    .controlSize(.small)
                                 }
-                                .buttonStyle(.bordered)
-                                .controlSize(.small)
-                                .padding(.top, 2)
+                                .padding(.top, 4)
+                            }
+                        }
+                        .padding(.vertical, 6)
+                    }
+                    .listStyle(.inset)
+                }
+            }
+            .padding(24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+    }
+
+    struct DuplicatesView: View {
+        @EnvironmentObject var app: AppState
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack {
+                    Text(app.t.duplicatesTitle)
+                        .font(.title2.weight(.semibold))
+                    Spacer()
+                    Button(app.t.scanDuplicatesBtn) {
+                        app.reloadStoredData()
+                    }
+                    .buttonStyle(.bordered)
+                }
+                if app.duplicateGroups.isEmpty {
+                    ContentUnavailableView(
+                        app.t.noDuplicatesTitle,
+                        systemImage: "checkmark.circle",
+                        description: Text(app.t.noDuplicatesDesc)
+                    )
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    List(app.duplicateGroups) { group in
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(group.canonicalURL)
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                            ForEach(group.entries) { entry in
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(entry.title.isEmpty ? "(Untitled)" : entry.title)
+                                            .font(.subheadline.weight(.medium))
+                                        Text(entry.folderPath)
+                                            .font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Button(app.t.removeDuplicateBtn, role: .destructive) {
+                                        Task { await app.removeDuplicate(entry) }
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .controlSize(.small)
+                                    .disabled(app.isBusy)
+                                }
                             }
                         }
                         .padding(.vertical, 6)
