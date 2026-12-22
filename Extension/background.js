@@ -1,9 +1,11 @@
 const HOST_NAME = "app.tidemarks.bridge";
-const EXTENSION_VERSION = "1.0.0";
+const EXTENSION_VERSION = "1.1.0";
 
 let port = null;
 let connected = false;
 let lastError = null;
+let isApplyingRemoteOps = false;
+let changeDebounceTimer = null;
 
 async function detectBrowser() {
   try {
@@ -45,11 +47,28 @@ function connect() {
     port.postMessage({
       type: "hello",
       browser,
-      profile: "Active Profile",
+      profile: browser === "brave" ? "Brave Profile" : "Chrome Profile",
       extensionVersion: EXTENSION_VERSION,
     });
   });
 }
+
+function notifyLocalBookmarkChange() {
+  if (isApplyingRemoteOps || !connected || !port) return;
+  if (changeDebounceTimer) clearTimeout(changeDebounceTimer);
+  changeDebounceTimer = setTimeout(() => {
+    if (connected && port && !isApplyingRemoteOps) {
+      try {
+        port.postMessage({ type: "bookmarksChanged" });
+      } catch (_) {}
+    }
+  }, 2000);
+}
+
+chrome.bookmarks.onCreated.addListener(notifyLocalBookmarkChange);
+chrome.bookmarks.onChanged.addListener(notifyLocalBookmarkChange);
+chrome.bookmarks.onMoved.addListener(notifyLocalBookmarkChange);
+chrome.bookmarks.onRemoved.addListener(notifyLocalBookmarkChange);
 
 function serializeNode(node) {
   const isFolder = !node.url;
@@ -65,7 +84,6 @@ function serializeNode(node) {
 async function getManagedTree() {
   const roots = await chrome.bookmarks.getTree();
   const rootChildren = (roots[0] && roots[0].children) || [];
-  // In Chromium, id "1" is Bookmarks Bar and id "2" is Other Bookmarks (localized titles vary)
   const toolbar = rootChildren.find((n) => n.id === "1") || rootChildren[0];
   const other = rootChildren.find((n) => n.id === "2") || rootChildren[1];
   if (!toolbar || !other) {
@@ -89,39 +107,44 @@ function resolveRef(ref, createdMap) {
 }
 
 async function applyOps(ops) {
+  isApplyingRemoteOps = true;
   const createdMap = {};
-  for (const op of ops) {
-    if (op.op === "create") {
-      const parentId = resolveRef(op.parent, createdMap);
-      const payload = {
-        parentId,
-        index: typeof op.index === "number" ? op.index : undefined,
-        title: op.title || "",
-      };
-      if (op.kind === "bookmark") {
-        payload.url = op.url || "";
+  try {
+    for (const op of ops) {
+      if (op.op === "create") {
+        const parentId = resolveRef(op.parent, createdMap);
+        const payload = {
+          parentId,
+          index: typeof op.index === "number" ? op.index : undefined,
+          title: op.title || "",
+        };
+        if (op.kind === "bookmark") {
+          payload.url = op.url || "";
+        }
+        const created = await chrome.bookmarks.create(payload);
+        createdMap[op.ref] = String(created.id);
+      } else if (op.op === "update") {
+        const targetId = resolveRef(op.target, createdMap);
+        const changes = {};
+        if (typeof op.title === "string") changes.title = op.title;
+        if (typeof op.url === "string") changes.url = op.url;
+        await chrome.bookmarks.update(targetId, changes);
+      } else if (op.op === "move") {
+        const targetId = resolveRef(op.target, createdMap);
+        const parentId = resolveRef(op.parent, createdMap);
+        await chrome.bookmarks.move(targetId, {
+          parentId,
+          index: typeof op.index === "number" ? op.index : undefined,
+        });
+      } else if (op.op === "remove") {
+        const targetId = resolveRef(op.target, createdMap);
+        await chrome.bookmarks.removeTree(targetId);
       }
-      const created = await chrome.bookmarks.create(payload);
-      createdMap[op.ref] = String(created.id);
-    } else if (op.op === "update") {
-      const targetId = resolveRef(op.target, createdMap);
-      const changes = {};
-      if (typeof op.title === "string") changes.title = op.title;
-      if (typeof op.url === "string") changes.url = op.url;
-      await chrome.bookmarks.update(targetId, changes);
-    } else if (op.op === "move") {
-      const targetId = resolveRef(op.target, createdMap);
-      const parentId = resolveRef(op.parent, createdMap);
-      await chrome.bookmarks.move(targetId, {
-        parentId,
-        index: typeof op.index === "number" ? op.index : undefined,
-      });
-    } else if (op.op === "remove") {
-      const targetId = resolveRef(op.target, createdMap);
-      await chrome.bookmarks.removeTree(targetId);
     }
+    return createdMap;
+  } finally {
+    setTimeout(() => { isApplyingRemoteOps = false; }, 500);
   }
-  return createdMap;
 }
 
 async function handleMessage(msg) {
@@ -155,6 +178,19 @@ chrome.runtime.onMessage.addListener((req, _sender, sendResponse) => {
     }
     connect();
     setTimeout(() => sendResponse({ connected, lastError, extensionId: chrome.runtime.id }), 300);
+    return true;
+  }
+  if (req && req.type === "syncNow") {
+    if (connected && port) {
+      try {
+        port.postMessage({ type: "requestSync" });
+        sendResponse({ ok: true });
+      } catch (err) {
+        sendResponse({ ok: false, error: String(err) });
+      }
+    } else {
+      sendResponse({ ok: false, error: "Not connected" });
+    }
     return true;
   }
 });

@@ -88,14 +88,19 @@ Instead of replacing your browser's native bookmarks with a third-party cloud se
 
 ## Installation
 
-### From the Release DMG (macOS 14.0+, Intel `x86_64`)
+### From the Release DMG (macOS 14.0+, Apple Silicon & Intel)
 
-1. Open `release/Tidemarks-1.0.0-x86_64.dmg`.
+1. Download the `.dmg` for your Mac from [GitHub Releases](https://github.com/matiashenaol/tidemarks/releases/latest) (`arm64` for Apple Silicon M1–M4, `x86_64` for Intel).
 2. Drag **Tidemarks.app** into `/Applications`.
-3. Because this release is signed ad-hoc (not notarized with an Apple Developer ID), right-click `Tidemarks.app` → **Open** → **Open** on first launch.
-4. Follow the built-in 3-step **Setup Guide**:
-   - **Chrome / Brave:** Click **Register Bridge**, click **Reveal Extension Folder**, open `chrome://extensions` (or `brave://extensions`), enable **Developer mode**, click **Load unpacked**, and select the `Extension` folder.
-   - **Safari (Experimental):** Grant **Full Disk Access** to `Tidemarks.app` in **System Settings → Privacy & Security → Full Disk Access**, and quit Safari before syncing.
+3. Because this release is signed ad-hoc (not notarized with an Apple Developer ID yet), right-click `Tidemarks.app` → **Open** → **Open** on first launch.
+4. Connect your browsers using the built-in 3-step **Setup Guide**:
+   - **Chrome & Brave (1-click via Chrome Web Store):**
+     1. In Tidemarks, open **Settings** (or the Setup Guide) and click **Register Bridge**.
+     2. Install **[Tidemarks Bridge from the Chrome Web Store](https://chromewebstore.google.com/detail/tidemarks-bridge/johhmhdmhmjoinhfenonfkmadnphefbb)** (works in both Google Chrome and Brave).
+     3. *(While Chrome Web Store review is pending, you can also load the bundled `Extension/` folder manually via `chrome://extensions` or `brave://extensions` → Developer mode → Load unpacked).*
+   - **Safari (Experimental):**
+     1. Grant **Full Disk Access** to `Tidemarks.app` in **System Settings → Privacy & Security → Full Disk Access**.
+     2. Quit Safari before running a sync so macOS/iCloud never overwrites changes.
 
 ### Building from Source
 

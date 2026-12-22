@@ -65,6 +65,8 @@ public struct ConnectedClientInfo: Sendable, Equatable {
 public final class BridgeServer: @unchecked Sendable {
     public let socketURL: URL
     public var onConnectionChange: (@Sendable () -> Void)?
+    public var onBookmarksChanged: (@Sendable (SourceID) -> Void)?
+    public var onSyncRequested: (@Sendable (SourceID) -> Void)?
 
     private var listenFD: Int32 = -1
     private let lock = NSLock()
@@ -259,6 +261,16 @@ public final class BridgeServer: @unchecked Sendable {
                 let session = registeredSource.flatMap { clients[$0] }
                 lock.unlock()
                 _ = session?.send(["type": "pong"])
+                continue
+            }
+
+            if type == "bookmarksChanged", let src = registeredSource {
+                onBookmarksChanged?(src)
+                continue
+            }
+
+            if type == "requestSync", let src = registeredSource {
+                onSyncRequested?(src)
                 continue
             }
 

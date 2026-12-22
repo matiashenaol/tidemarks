@@ -90,6 +90,21 @@ final class AppState: ObservableObject {
                 await self?.refreshStatus()
             }
         }
+        bridgeServer.onBookmarksChanged = { [weak self] _ in
+            Task { @MainActor in
+                await self?.runAutoSyncTick()
+            }
+        }
+        bridgeServer.onSyncRequested = { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                if (try? self.store.loadBaseTree()) != nil {
+                    await self.runAutoSyncTick()
+                } else {
+                    await self.prepareSync()
+                }
+            }
+        }
 
         do {
             try bridgeServer.start()
