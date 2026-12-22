@@ -6,18 +6,21 @@ PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 RELEASE_DIR="$PROJECT_ROOT/release"
 APP_NAME="Tidemarks"
 VERSION="${VERSION:-1.0.0}"
-ARCH="$(uname -m)"
+HOST_ARCH="$(uname -m)"
+ARCH="${ARCH:-$HOST_ARCH}"
 APP_BUNDLE="$RELEASE_DIR/${APP_NAME}.app"
 
 cd "$PROJECT_ROOT"
 
-echo "── Running test suite..."
-swift test
+if [[ "$ARCH" == "$HOST_ARCH" ]]; then
+    echo "── Running test suite..."
+    swift test
+fi
 
 echo "── Building release binaries (${ARCH})..."
-swift build -c release -Xswiftc -file-prefix-map -Xswiftc "${PROJECT_ROOT}=."
+swift build -c release --arch "$ARCH" -Xswiftc -file-prefix-map -Xswiftc "${PROJECT_ROOT}=."
 
-BIN_DIR="$(swift build -c release --show-bin-path)"
+BIN_DIR="$(swift build -c release --arch "$ARCH" --show-bin-path)"
 echo "── Assembling ${APP_NAME}.app..."
 rm -rf "$APP_BUNDLE"
 mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources"
