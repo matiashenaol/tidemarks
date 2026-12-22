@@ -1,0 +1,136 @@
+```text
+████████╗██╗██████╗ ███████╗███╗   ███╗ █████╗ ██████╗ ██╗  ██╗███████╗
+╚══██╔══╝██║██╔══██╗██╔════╝████╗ ████║██╔══██╗██╔══██╗██║ ██╔╝██╔════╝
+   ██║   ██║██║  ██║█████╗  ██╔████╔██║███████║██████╔╝█████╔╝ ███████╗
+   ██║   ██║██║  ██║██╔══╝  ██║╚██╔╝██║██╔══██║██╔══██╗██╔═██╗ ╚════██║
+   ██║   ██║██████╔╝███████╗██║ ╚═╝ ██║██║  ██║██║  ██║██║  ██╗███████║
+   ╚═╝   ╚═╝╚═════╝ ╚══════╝╚═╝     ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝╚══════╝
+```
+
+<p align="center">
+  <img src="assets/icon/tidemarks_256.png" alt="Tidemarks Logo" width="128" height="128">
+</p>
+
+<p align="center">
+  <strong>Local-first, private bookmark synchronization bridge for Safari, Google Chrome, and Brave on macOS.</strong><br>
+  Keep using each browser's native bookmarks — no cloud accounts, no external servers, no telemetry.
+</p>
+
+---
+
+## Overview
+
+**Tidemarks** is a native macOS desktop application written in Swift and SwiftUI that bridges your local bookmark libraries across **Safari**, **Google Chrome**, and **Brave**.
+
+Instead of replacing your browser's native bookmarks with a third-party cloud service, Tidemarks runs entirely on your Mac, compares bookmark trees incrementally, and applies only the minimal changes needed — letting iCloud Sync, Google Sync, and Brave Sync continue working normally.
+
+## Features
+
+- **Incremental, Bidirectional & Idempotent Sync:** Compares each browser's current tree against its last synchronized snapshot and emits minimal `create`, `update`, `move`, and `remove` operations. Running sync repeatedly with no changes performs zero writes and creates zero duplicates.
+- **Stable Internal Identity:** Assigns each logical bookmark a persistent `tidemarks_id` mapped to each browser's native identifier (`WebBookmarkUUID` in Safari, bookmark `id` in Chrome/Brave). URLs are never used as identity, so intentional duplicate URLs in different folders are preserved.
+- **Safe First Sync:** First synchronization performs a deterministic union across browsers without deleting anything, matching items only when `(kind, title, normalized URL, folder path)` all match simultaneously.
+- **Deterministic Conflict Handling (No Silent Overwrites):**
+  - Same edit on both sides → applied once.
+  - Incompatible edits to the same node → **recorded as unresolved**, previous value preserved, nothing silently overwritten.
+  - Delete vs. edit → keeps the edited version to prevent data loss and records the decision.
+- **Mass-Deletion Safety Brake:** Pauses and requires explicit confirmation if a sync would remove more than 10 items or more than 10% of a browser's library.
+- **Automatic Local Backups & Restore:** Creates a timestamped local backup of each browser before writing any changes, with one-click restore in the UI.
+- **Official Chromium API:** Connects to Chrome and Brave via a minimal Manifest V3 extension + local Native Messaging host (`tidemarks-bridge`), using `chrome.bookmarks` so Google Sync / Brave Sync metadata (`sync_metadata`, `checksum`) is never corrupted.
+- **Surgical Safari Plist Handling:** Edits only `BookmarksBar` and `BookmarksMenu` while Safari is closed, preserving `WebBookmarkUUID`, unknown fields (including iCloud `Sync`/`ServerID`), Reading List, and History, with temp-file validation and atomic replacement.
+
+## Architecture
+
+```text
+┌────────────────────────────────────────────────────────────────┐
+│                     Tidemarks.app (SwiftUI)                    │
+│  ┌──────────────┐   ┌──────────────────┐   ┌────────────────┐  │
+│  │  Native UI   │──▶│  TidemarksCore   │──▶│  SQLite State  │  │
+│  │ (Overview,   │   │  (3-way Merger,  │   │  (ID Maps,     │  │
+│  │  Conflicts,  │   │   Reconciler,    │   │   Snapshots,   │  │
+│  │  Backups)    │   │   Safety Brake)  │   │   History)     │  │
+│  └──────────────┘   └────────┬─────────┘   └────────────────┘  │
+│                              │                                 │
+│              ┌───────────────┴───────────────┐                 │
+│              ▼                               ▼                 │
+│      ┌──────────────┐               ┌────────────────┐         │
+│      │ SafariStore  │               │  BridgeServer  │         │
+│      │ (Plist +     │               │  (Unix Socket  │         │
+│      │  Atomic Swap)│               │   chmod 0600)  │         │
+│      └──────┬───────┘               └───────┬────────┘         │
+└─────────────┼───────────────────────────────┼──────────────────┘
+              │                               │
+              ▼                               ▼
+  ~/Library/Safari/                   tidemarks-bridge
+  Bookmarks.plist                 (Native Messaging Host)
+                                              │
+                              ┌───────────────┴───────────────┐
+                              ▼                               ▼
+                      Chrome Extension                Brave Extension
+                     (chrome.bookmarks)              (chrome.bookmarks)
+```
+
+## Privacy & Local-First Design
+
+- **Zero network requests:** Tidemarks has no backend, no analytics, no crash reporters, and makes no outbound network connections.
+- **100% local state:** Identity maps, snapshots, conflict logs, and backups live solely in `~/Library/Application Support/Tidemarks/`.
+- **Owner-only IPC:** The local Unix domain socket (`bridge.sock`) is restricted to `0600` (current user only).
+- **Dynamic paths only:** No hardcoded user paths, credentials, or environment-specific configuration exist anywhere in the codebase.
+
+## Installation
+
+### From the Release DMG (macOS 14.0+, Intel `x86_64`)
+
+1. Open `release/Tidemarks-1.0.0-x86_64.dmg`.
+2. Drag **Tidemarks.app** into `/Applications`.
+3. Because this release is signed ad-hoc (not notarized with an Apple Developer ID), right-click `Tidemarks.app` → **Open** → **Open** on first launch.
+4. Follow the built-in 3-step **Setup Guide**:
+   - **Chrome / Brave:** Click **Register Bridge**, click **Reveal Extension Folder**, open `chrome://extensions` (or `brave://extensions`), enable **Developer mode**, click **Load unpacked**, and select the `Extension` folder.
+   - **Safari (Experimental):** Grant **Full Disk Access** to `Tidemarks.app` in **System Settings → Privacy & Security → Full Disk Access**, and quit Safari before syncing.
+
+### Building from Source
+
+Requires macOS 14+ and Swift 6+ (Xcode Command Line Tools are sufficient):
+
+```bash
+git clone <repository-url>
+cd tidemarks
+swift test
+./scripts/build.sh
+./scripts/create_dmg.sh
+```
+
+## Requirements, Limitations & Project Status
+
+Tidemarks aims for complete technical honesty about what is verified today and what remains experimental:
+
+| Area | Status | Notes |
+|---|---|---|
+| Core sync engine (merge, idempotency, conflicts, mass-delete brake, backup/restore) | **Verified** | 9 automated `swift-testing` unit & integration tests passing |
+| Safari plist surgery (UUID preservation, `Sync`/`ServerID`, Reading List isolation, atomic swap) | **Verified on fixtures** | 3 automated `swift-testing` tests passing against realistic binary plists |
+| Safari real library + iCloud Sync | **Experimental** | Requires user-granted Full Disk Access; Apple does not document how `SafariBookmarksSyncAgent` reacts to external plist writes. Always close Safari before syncing. |
+| Chrome & Brave extension + Native Messaging | **Implemented** | Uses official `chrome.bookmarks` API. Requires loading unpacked in Developer Mode until published to the Chrome Web Store. |
+| Auto-sync background daemon | **Out of scope for MVP** | Manual **Preview & Sync Now** only in v1.0.0. |
+| Code signing & Notarization | **Ad-hoc only** | Not signed with an Apple Developer ID certificate yet (right-click → Open on first launch). |
+| Architecture | **`x86_64` verified** | Built and tested on macOS 15.8.3 (`x86_64`). Apple Silicon Macs can run via Rosetta 2 or compile natively from source. |
+
+## Capturing Real App Screenshots
+
+macOS Screen Recording permissions prevent automated terminal captures without explicit user approval. To capture screenshots for your fork or release notes:
+
+1. Open `release/Tidemarks.app`.
+2. Press `⌘⇧4`, then `Space`, and click the Tidemarks window.
+3. Save the PNGs in `assets/screenshots/`.
+
+## Support Tidemarks
+
+Tidemarks is free, local-first, and built independently. If it saves you time keeping Safari, Chrome, and Brave in sync, you can support its development:
+
+[![Support Tidemarks on Polar](https://img.shields.io/badge/Support_Tidemarks-Polar.sh-0E4A7B?style=for-the-badge&logo=heart&logoColor=white)](https://buy.polar.sh/polar_cl_maLxVPh5NOD1UNKFMwbmtbJoItJv12dW4c7rG12hxRp)
+
+## Privacy Policy
+
+See [PRIVACY.md](PRIVACY.md).
+
+## License
+
+All Rights Reserved (Source-Available for personal, non-commercial use only) — see [LICENSE](LICENSE).

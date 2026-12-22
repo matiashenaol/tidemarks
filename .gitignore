@@ -1,0 +1,44 @@
+# Swift & SPM
+.build/
+.swiftpm/
+*.xcodeproj
+*.xcworkspace
+DerivedData/
+
+# Build & Release outputs (generated locally in release/)
+release/*.app
+release/*.dmg
+release/*.zip
+release/.dmg_staging/
+release/.ext_staging/
+release/*.tmp
+
+# Local state & backups (NEVER commit user data)
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.db
+*.bak
+
+# macOS
+.DS_Store
+._*
+.Spotlight-V100
+.Trashes
+
+# Generated intermediate PNGs (keep SVG, 256px logo for README, and .icns)
+assets/icon/tidemarks_16.png
+assets/icon/tidemarks_32.png
+assets/icon/tidemarks_64.png
+assets/icon/tidemarks_128.png
+assets/icon/tidemarks_512.png
+assets/icon/tidemarks_1024.png
+assets/icon/Tidemarks.iconset/
+
+# Secrets & signing material
+*.p12
+*.pem
+*.key
+*.cer
+*.mobileprovision
+.env

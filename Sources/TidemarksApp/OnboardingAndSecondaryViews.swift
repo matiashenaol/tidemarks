@@ -1,0 +1,395 @@
+import SwiftUI
+import TidemarksCore
+
+struct OnboardingView: View {
+    @EnvironmentObject var app: AppState
+    @State private var step = 0
+
+    var body: some View {
+        VStack(spacing: 0) {
+            VStack(spacing: 16) {
+                if step == 0 {
+                    welcomeStep
+                } else if step == 1 {
+                    safariStep
+                } else {
+                    chromiumStep
+                }
+            }
+            .padding(28)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            Divider()
+
+            HStack {
+                if step > 0 {
+                    Button(app.t.back) { step -= 1 }
+                }
+                Spacer()
+                HStack(spacing: 6) {
+                    ForEach(0..<3) { idx in
+                        Circle()
+                            .fill(idx == step ? Color.accentColor : Color.secondary.opacity(0.3))
+                            .frame(width: 7, height: 7)
+                    }
+                }
+                Spacer()
+                if step < 2 {
+                    Button(app.t.continueBtn) { step += 1 }
+                        .buttonStyle(.borderedProminent)
+                } else {
+                    Button(app.t.getStarted) { app.completeOnboarding() }
+                        .buttonStyle(.borderedProminent)
+                }
+            }
+            .padding(18)
+        }
+        .frame(width: 540, height: 420)
+    }
+
+    private var welcomeStep: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "bookmark.circle.fill")
+                .font(.system(size: 54))
+                .foregroundStyle(Color.accentColor)
+            Text(app.t.welcomeTitle)
+                .font(.title.weight(.bold))
+            Text(app.t.welcomeSubtitle)
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 10) {
+                Label(app.t.welcomePoint1, systemImage: "lock.shield")
+                Label(app.t.welcomePoint2, systemImage: "checkmark.shield")
+                Label(app.t.welcomePoint3, systemImage: "clock.arrow.circlepath")
+            }
+            .font(.callout)
+            .padding(.top, 8)
+        }
+    }
+
+    private var safariStep: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Label(app.t.safariStepTitle, systemImage: "safari")
+                .font(.title3.weight(.semibold))
+            Text(app.t.safariStepDesc)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            Text(app.t.safariStepNote)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            HStack(spacing: 12) {
+                Button(app.t.openFDA) {
+                    app.openFullDiskAccessSettings()
+                }
+                .buttonStyle(.borderedProminent)
+
+                Button(app.t.recheck) {
+                    Task { await app.refreshStatus() }
+                }
+                .buttonStyle(.bordered)
+            }
+            .padding(.top, 6)
+
+            if let avail = app.availability[.safari] {
+                Label(app.t.safariStatus(app.t.availabilityLabel(avail)), systemImage: avail.isReady ? "checkmark.circle.fill" : "info.circle")
+                    .font(.caption)
+                    .foregroundStyle(avail.isReady ? .green : .secondary)
+            }
+        }
+    }
+
+    private var chromiumStep: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label(app.t.chromiumStepTitle, systemImage: "puzzlepiece.extension")
+                .font(.title3.weight(.semibold))
+            Text(app.t.chromiumStepDesc)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text(app.t.stepRegisterBridge)
+                        .font(.callout)
+                    Spacer()
+                    Button(app.nativeBridgeInstalled ? app.t.registeredCheck : app.t.registerBridge) {
+                        app.installNativeMessaging()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                }
+                HStack {
+                    Text(app.t.stepRevealExt)
+                        .font(.callout)
+                    Spacer()
+                    Button(app.t.revealExtFolder) {
+                        app.revealExtensionFolder()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
+                Text(app.t.stepLoadUnpacked)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(12)
+            .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10))
+
+            HStack(spacing: 14) {
+                Label("Chrome: \(app.t.availabilityLabel(app.availability[.chrome] ?? .notInstalled))", systemImage: "globe")
+                Label("Brave: \(app.t.availabilityLabel(app.availability[.brave] ?? .notInstalled))", systemImage: "shield.lefthalf.filled")
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
+    }
+}
+
+struct SecondaryViews {
+    struct HistoryView: View {
+        @EnvironmentObject var app: AppState
+        var body: some View {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack {
+                    Text(app.t.syncHistory)
+                        .font(.title2.weight(.semibold))
+                    Spacer()
+                }
+                if app.history.isEmpty {
+                    ContentUnavailableView(
+                        app.t.noSyncsYet,
+                        systemImage: "list.bullet.rectangle",
+                        description: Text(app.t.noSyncsDesc)
+                    )
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    List(app.history) { entry in
+                        HStack {
+                            Image(systemName: entry.success ? "checkmark.circle.fill" : "xmark.circle.fill")
+                                .foregroundStyle(entry.success ? .green : .red)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(entry.sources.map(\.displayName).joined(separator: " ↔ "))
+                                    .font(.headline)
+                                Text(entry.completedAt.formatted(date: .abbreviated, time: .shortened))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            VStack(alignment: .trailing, spacing: 2) {
+                                Text(app.t.changesCount(entry.totalOperations))
+                                    .font(.subheadline.weight(.medium))
+                                if entry.conflictsUnresolved > 0 {
+                                    Text(app.t.conflictsBadge(entry.conflictsUnresolved))
+                                        .font(.caption)
+                                        .foregroundStyle(.orange)
+                                }
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                    .listStyle(.inset)
+                }
+            }
+            .padding(24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+    }
+
+    struct BackupsView: View {
+        @EnvironmentObject var app: AppState
+        @State private var confirmRestore: BackupRecord?
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack {
+                    Text(app.t.localBackups)
+                        .font(.title2.weight(.semibold))
+                    Spacer()
+                    Button(app.t.revealBackupFolder) { app.revealBackupFolder() }
+                        .buttonStyle(.bordered)
+                }
+                if app.backups.isEmpty {
+                    ContentUnavailableView(
+                        app.t.noBackupsYet,
+                        systemImage: "clock.arrow.circlepath",
+                        description: Text(app.t.noBackupsDesc)
+                    )
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    List(app.backups) { backup in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("\(backup.source.displayName) · \(app.t.bookmarksCount(backup.bookmarkCount))")
+                                    .font(.headline)
+                                Text(backup.createdAt.formatted(date: .abbreviated, time: .shortened))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button(app.t.restore) {
+                                confirmRestore = backup
+                            }
+                            .buttonStyle(.bordered)
+                            .disabled(app.isBusy)
+                        }
+                        .padding(.vertical, 4)
+                    }
+                    .listStyle(.inset)
+                }
+            }
+            .padding(24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .alert(item: $confirmRestore) { record in
+                Alert(
+                    title: Text(app.t.restoreTitle(record.source.displayName)),
+                    message: Text(app.t.restoreMessage(record.source.displayName, record.createdAt.formatted(date: .abbreviated, time: .shortened))),
+                    primaryButton: .destructive(Text(app.t.restore)) {
+                        Task { await app.restoreBackup(record) }
+                    },
+                    secondaryButton: .cancel(Text(app.t.cancel))
+                )
+            }
+        }
+    }
+
+    struct ConflictsView: View {
+        @EnvironmentObject var app: AppState
+        var body: some View {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack {
+                    Text(app.t.conflictsTitle)
+                        .font(.title2.weight(.semibold))
+                    Spacer()
+                }
+                if app.conflicts.isEmpty {
+                    ContentUnavailableView(
+                        app.t.noConflicts,
+                        systemImage: "checkmark.shield",
+                        description: Text(app.t.noConflictsDesc)
+                    )
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    List(app.conflicts) { conflict in
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                Text(conflict.kind.rawValue.replacingOccurrences(of: "_", with: " ").capitalized)
+                                    .font(.headline)
+                                Spacer()
+                                Text(conflict.severity == .unresolved ? app.t.unresolved : app.t.resolved)
+                                    .font(.caption.weight(.semibold))
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 2)
+                                    .background((conflict.severity == .unresolved ? Color.orange : Color.green).opacity(0.15), in: Capsule())
+                                    .foregroundStyle(conflict.severity == .unresolved ? .orange : .green)
+                            }
+                            Text("• \(conflict.sideA.source.displayName): \(conflict.sideA.summary)")
+                                .font(.caption)
+                            Text("• \(conflict.sideB.source.displayName): \(conflict.sideB.summary)")
+                                .font(.caption)
+                            if let res = conflict.resolution {
+                                Text(app.t.resolutionText(res))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            } else {
+                                Button(app.t.markReviewed) {
+                                    app.markConflictResolved(conflict, note: "Kept preserved base version")
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                                .padding(.top, 2)
+                            }
+                        }
+                        .padding(.vertical, 6)
+                    }
+                    .listStyle(.inset)
+                }
+            }
+            .padding(24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+    }
+
+    struct SettingsView: View {
+        @EnvironmentObject var app: AppState
+        @State private var confirmReset = false
+
+        var body: some View {
+            Form {
+                Section(app.t.generalSection) {
+                    Picker(app.t.languageLabel, selection: $app.language) {
+                        ForEach(AppLanguage.allCases) { lang in
+                            Text(lang.displayName).tag(lang)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                }
+
+                Section(app.t.bridgeSection) {
+                    LabeledContent(app.t.nativeHostLabel) {
+                        HStack {
+                            Text(app.nativeBridgeInstalled ? app.t.installed : app.t.notInstalled)
+                                .foregroundStyle(app.nativeBridgeInstalled ? .green : .orange)
+                            Button(app.t.registerRepair) { app.installNativeMessaging() }
+                        }
+                    }
+                    LabeledContent(app.t.extensionFolderLabel) {
+                        Button(app.t.revealInFinder) { app.revealExtensionFolder() }
+                    }
+                    LabeledContent(app.t.extensionIDLabel) {
+                        Text(NativeMessagingInstaller.extensionID)
+                            .font(.system(.caption, design: .monospaced))
+                            .textSelection(.enabled)
+                    }
+                }
+
+                Section(app.t.safariPermsSection) {
+                    LabeledContent(app.t.fullDiskAccess) {
+                        Button(app.t.openSystemSettings) { app.openFullDiskAccessSettings() }
+                    }
+                }
+
+                Section(app.t.storageSection) {
+                    LabeledContent(app.t.localStateLabel) {
+                        Text(app.t.localStatePath)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    LabeledContent(app.t.localBackups) {
+                        Button(app.t.openBackupsFolder) { app.revealBackupFolder() }
+                    }
+                    LabeledContent(app.t.onboardingLabel) {
+                        Button(app.t.openSetupGuide) { app.showOnboarding = true }
+                    }
+                    LabeledContent(app.t.syncStateLabel) {
+                        Button(app.t.resetSyncState, role: .destructive) { confirmReset = true }
+                    }
+                }
+
+                Section(app.t.supportSection) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(app.t.supportDesc)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Button {
+                            app.openSupportPage()
+                        } label: {
+                            Label(app.t.supportButton, systemImage: "heart.fill")
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.pink)
+                        .controlSize(.small)
+                    }
+                    .padding(.vertical, 4)
+                }
+            }
+            .formStyle(.grouped)
+            .padding(8)
+            .alert(app.t.resetAlertTitle, isPresented: $confirmReset) {
+                Button(app.t.resetBtn, role: .destructive) { app.resetSyncState() }
+                Button(app.t.cancel, role: .cancel) {}
+            } message: {
+                Text(app.t.resetAlertMsg)
+            }
+        }
+    }
+}

@@ -1,0 +1,49 @@
+import Foundation
+
+/// Installs and verifies the Chrome & Brave Native Messaging Host manifests so
+/// the Tidemarks browser extension can talk to the local `tidemarks-bridge` binary.
+public enum NativeMessagingInstaller {
+    public static let hostName = "app.tidemarks.bridge"
+    /// Deterministic extension ID derived from the fixed public key in `Extension/manifest.json`.
+    public static var extensionID = "ndkhmibhfmefhdkbdidejabihdgfjpnc"
+
+    public static func manifestURL(for source: SourceID) -> URL? {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        switch source {
+        case .chrome:
+            return home.appendingPathComponent("Library/Application Support/Google/Chrome/NativeMessagingHosts/\(hostName).json")
+        case .brave:
+            return home.appendingPathComponent("Library/Application Support/BraveSoftware/Brave-Browser/NativeMessagingHosts/\(hostName).json")
+        case .safari:
+            return nil
+        }
+    }
+
+    public static func install(bridgeBinaryPath: String, extraAllowedExtensionIDs: [String] = []) throws {
+        var origins = ["chrome-extension://\(extensionID)/"]
+        for extra in extraAllowedExtensionIDs where !extra.isEmpty {
+            let o = "chrome-extension://\(extra)/"
+            if !origins.contains(o) { origins.append(o) }
+        }
+
+        let manifest: [String: Any] = [
+            "name": hostName,
+            "description": "Tidemarks local bookmark sync bridge",
+            "path": bridgeBinaryPath,
+            "type": "stdio",
+            "allowed_origins": origins,
+        ]
+        let data = try JSONSerialization.data(withJSONObject: manifest, options: [.prettyPrinted, .sortedKeys])
+
+        for source in [SourceID.chrome, SourceID.brave] {
+            guard let url = manifestURL(for: source) else { continue }
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: url, options: .atomic)
+        }
+    }
+
+    public static func isInstalled(for source: SourceID) -> Bool {
+        guard let url = manifestURL(for: source) else { return false }
+        return FileManager.default.fileExists(atPath: url.path)
+    }
+}

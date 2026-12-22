@@ -1,0 +1,271 @@
+import Foundation
+import AppKit
+import SwiftUI
+import TidemarksCore
+
+@MainActor
+final class AppState: ObservableObject {
+    enum Tab: String, CaseIterable, Identifiable {
+        case overview = "Overview"
+        case conflicts = "Conflicts"
+        case backups = "Backups"
+        case history = "History"
+        case settings = "Settings"
+
+        var id: String { rawValue }
+        var icon: String {
+            switch self {
+            case .overview: return "arrow.triangle.2.circlepath"
+            case .conflicts: return "exclamationmark.triangle"
+            case .backups: return "clock.arrow.circlepath"
+            case .history: return "list.bullet.rectangle"
+            case .settings: return "gearshape"
+            }
+        }
+    }
+
+    @Published var selectedTab: Tab = .overview
+    @Published var language: AppLanguage = .system {
+        didSet {
+            try? store.setKV("app_language", language.rawValue)
+        }
+    }
+    @Published var availability: [SourceID: BrowserAvailability] = [
+        .safari: .permissionRequired("Checking..."),
+        .chrome: .extensionNotConnected("Checking..."),
+        .brave: .notInstalled,
+    ]
+    @Published var currentPlan: SyncPlan?
+    @Published var isBusy = false
+    @Published var statusBanner: (isError: Bool, message: String)?
+    @Published var history: [SyncHistoryEntry] = []
+    @Published var conflicts: [SyncConflict] = []
+    @Published var backups: [BackupRecord] = []
+    @Published var showOnboarding = false
+    @Published var nativeBridgeInstalled = false
+
+    let store: StateStore
+    let engine: SyncEngine
+    let bridgeServer: BridgeServer
+    let safariSource: SafariStore
+    let chromeSource: ChromiumBridgeSource
+    let braveSource: ChromiumBridgeSource
+
+    init() {
+        do {
+            self.store = try StateStore()
+            self.engine = try SyncEngine(store: store)
+        } catch {
+            fatalError("Failed to initialize Tidemarks state store: \(error)")
+        }
+
+        self.bridgeServer = BridgeServer()
+        self.safariSource = SafariStore()
+        self.chromeSource = ChromiumBridgeSource(id: .chrome, bridge: bridgeServer)
+        self.braveSource = ChromiumBridgeSource(id: .brave, bridge: bridgeServer)
+
+        bridgeServer.onConnectionChange = { [weak self] in
+            Task { @MainActor in
+                await self?.refreshStatus()
+            }
+        }
+
+        do {
+            try bridgeServer.start()
+        } catch {
+            self.statusBanner = (true, "Local bridge socket failed to start: \(error.localizedDescription)")
+        }
+
+        self.showOnboarding = (try? store.getKV("onboarding_done")) != "1"
+        if let savedLang = try? store.getKV("app_language"), let parsed = AppLanguage(rawValue: savedLang) {
+            self.language = parsed
+        }
+        self.nativeBridgeInstalled = NativeMessagingInstaller.isInstalled(for: .chrome) || NativeMessagingInstaller.isInstalled(for: .brave)
+
+        reloadStoredData()
+        Task { await refreshStatus() }
+    }
+
+    var t: L10n { L10n(language) }
+
+    var allSources: [any BookmarkSource] {
+        [safariSource, chromeSource, braveSource]
+    }
+
+    var readySources: [any BookmarkSource] {
+        allSources.filter { availability[$0.id]?.isReady == true }
+    }
+
+    var unresolvedConflictCount: Int {
+        conflicts.filter { $0.severity == .unresolved }.count
+    }
+
+    func reloadStoredData() {
+        history = (try? store.loadHistory(limit: 50)) ?? []
+        conflicts = (try? store.loadConflicts(includeResolved: true)) ?? []
+        backups = (try? store.loadBackups(limit: 100)) ?? []
+    }
+
+    func refreshStatus() async {
+        async let s = safariSource.checkAvailability()
+        async let c = chromeSource.checkAvailability()
+        async let b = braveSource.checkAvailability()
+        availability[.safari] = await s
+        availability[.chrome] = await c
+        availability[.brave] = await b
+        nativeBridgeInstalled = NativeMessagingInstaller.isInstalled(for: .chrome) || NativeMessagingInstaller.isInstalled(for: .brave)
+    }
+
+    func prepareSync() async {
+        guard !isBusy else { return }
+        isBusy = true
+        statusBanner = nil
+        defer { isBusy = false }
+
+        await refreshStatus()
+        let ready = readySources
+        guard ready.count >= 2 else {
+            statusBanner = (true, t.needTwoBrowsers)
+            return
+        }
+
+        do {
+            let plan = try await engine.plan(sources: ready)
+            self.currentPlan = plan
+            if !plan.hasChanges && plan.conflicts.isEmpty {
+                statusBanner = (false, t.alreadyInSync)
+            }
+        } catch {
+            statusBanner = (true, error.localizedDescription)
+        }
+    }
+
+    func applyCurrentPlan(confirmMassDelete: Bool = false) async {
+        guard let plan = currentPlan, !isBusy else { return }
+        isBusy = true
+        statusBanner = nil
+        defer { isBusy = false }
+
+        let sourcesForPlan = allSources.filter { plan.sources.contains($0.id) }
+        do {
+            let outcome = try await engine.apply(plan: plan, sources: sourcesForPlan, confirmMassDelete: confirmMassDelete)
+            self.currentPlan = nil
+            reloadStoredData()
+            await refreshStatus()
+
+            let ops = outcome.historyEntry.totalOperations
+            let unresolved = outcome.historyEntry.conflictsUnresolved
+            if unresolved > 0 {
+                statusBanner = (false, "Sync complete (\(ops) changes applied). \(unresolved) conflict(s) recorded — nothing was overwritten.")
+            } else if ops == 0 {
+                statusBanner = (false, "Sync complete — libraries were already identical.")
+            } else {
+                statusBanner = (false, "Sync complete — \(ops) change(s) applied across \(outcome.historyEntry.sources.map(\.displayName).joined(separator: ", ")).")
+            }
+        } catch {
+            statusBanner = (true, error.localizedDescription)
+            self.currentPlan = nil
+        }
+    }
+
+    func cancelPlan() {
+        currentPlan = nil
+    }
+
+    func completeOnboarding() {
+        try? store.setKV("onboarding_done", "1")
+        showOnboarding = false
+        Task { await refreshStatus() }
+    }
+
+    // MARK: - System & Integration Helpers
+
+    static let supportURL = URL(string: "https://buy.polar.sh/polar_cl_maLxVPh5NOD1UNKFMwbmtbJoItJv12dW4c7rG12hxRp")!
+
+    func openSupportPage() {
+        NSWorkspace.shared.open(Self.supportURL)
+    }
+
+    func openFullDiskAccessSettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    func resolvedBridgeBinaryPath() -> String {
+        // 1. Inside .app bundle (Contents/MacOS/tidemarks-bridge)
+        if let execDir = Bundle.main.executableURL?.deletingLastPathComponent() {
+            let bundled = execDir.appendingPathComponent("tidemarks-bridge")
+            if FileManager.default.isExecutableFile(atPath: bundled.path) {
+                return bundled.path
+            }
+        }
+        // 2. Adjacent to current executable (development `swift run` / `.build/`)
+        let current = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent().appendingPathComponent("tidemarks-bridge")
+        return current.path
+    }
+
+    func resolvedExtensionFolderURL() -> URL? {
+        if let res = Bundle.main.resourceURL {
+            let bundled = res.appendingPathComponent("Extension", isDirectory: true)
+            if FileManager.default.fileExists(atPath: bundled.path) { return bundled }
+        }
+        let cwd = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("Extension", isDirectory: true)
+        if FileManager.default.fileExists(atPath: cwd.path) { return cwd }
+        return nil
+    }
+
+    func installNativeMessaging() {
+        let path = resolvedBridgeBinaryPath()
+        do {
+            try NativeMessagingInstaller.install(bridgeBinaryPath: path)
+            nativeBridgeInstalled = true
+            statusBanner = (false, t.bridgeRegistered)
+        } catch {
+            statusBanner = (true, error.localizedDescription)
+        }
+    }
+
+    func revealExtensionFolder() {
+        if let url = resolvedExtensionFolderURL() {
+            NSWorkspace.shared.activateFileViewerSelecting([url])
+        } else {
+            statusBanner = (true, t.extensionFolderNotFound)
+        }
+    }
+
+    func revealBackupFolder() {
+        NSWorkspace.shared.activateFileViewerSelecting([engine.backupDirectory])
+    }
+
+    func restoreBackup(_ record: BackupRecord) async {
+        guard !isBusy else { return }
+        isBusy = true
+        defer { isBusy = false }
+
+        guard let source = allSources.first(where: { $0.id == record.source }) else { return }
+        do {
+            try await source.restoreBackup(from: URL(fileURLWithPath: record.filePath))
+            await refreshStatus()
+            statusBanner = (false, "Restored \(record.source.displayName) backup from \(record.createdAt.formatted(date: .abbreviated, time: .shortened)).")
+        } catch {
+            statusBanner = (true, "Restore failed: \(error.localizedDescription)")
+        }
+    }
+
+    func markConflictResolved(_ conflict: SyncConflict, note: String) {
+        try? store.markConflictResolved(id: conflict.id, resolution: note)
+        reloadStoredData()
+    }
+
+    func resetSyncState() {
+        do {
+            try store.resetSyncState()
+            currentPlan = nil
+            reloadStoredData()
+            statusBanner = (false, t.resetDone)
+        } catch {
+            statusBanner = (true, error.localizedDescription)
+        }
+    }
+}

@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "Tidemarks Bridge",
+  "version": "1.0.0",
+  "description": "Local-only bridge connecting Chrome or Brave bookmarks to the Tidemarks macOS app via the official bookmarks API.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAla30bF5r/7zmJ6U+86uy5ahnDX0Ap6gdXHQg2h+RPoHmSqpdRT84CSVaagWRswcYp5gXpNYupw64tvHsP16/fi2WmrLHjBiQQGjl8UsfEsFSOkani9OPQ/ORHWEyMfz6WKH1h00473xyADhhB1wN2OTFKqFsU3lzEe80GFQIiRpZF/U0Ls9rpuHvFu+TO827eBujfPtrHQtsgDmAVHIVRFYCeBaQEAEPstTvb9dkf8stMEtuqoshHfzZ1llMHF0AUcafUCHFtwAcCWiybzAkIsUopIDCsF0doUixDhWKQ+GqX4qoVKgEyNUz5i77h7ZOj9gnuUtClZyTRBxklyMQGQIDAQAB",
+  "permissions": [
+    "bookmarks",
+    "nativeMessaging",
+    "alarms"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "icons": {
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "Tidemarks Bridge",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  }
+}

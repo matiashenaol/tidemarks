@@ -1,0 +1,180 @@
+import Foundation
+import Testing
+@testable import TidemarksCore
+
+@Suite("Safari Plist Store")
+struct SafariStoreTests {
+    /// Creates a realistic binary Safari Bookmarks.plist fixture with fictional data,
+    /// iCloud `Sync`/`ServerID` metadata, Reading List, and History proxy.
+    private func writeRealisticFixture(to url: URL) throws {
+        let plist: [String: Any] = [
+            "WebBookmarkFileVersion": 1,
+            "WebBookmarkType": "WebBookmarkTypeList",
+            "WebBookmarkUUID": "ROOT-UUID-0000",
+            "Sync": [
+                "ServerData": Data([0x01, 0x02, 0x03]),
+                "SyncGeneration": 42,
+            ],
+            "Children": [
+                [
+                    "WebBookmarkType": "WebBookmarkTypeProxy",
+                    "WebBookmarkIdentifier": "History",
+                    "WebBookmarkUUID": "HIST-UUID-0001",
+                    "Title": "History",
+                ],
+                [
+                    "WebBookmarkType": "WebBookmarkTypeList",
+                    "WebBookmarkUUID": "BAR-UUID-0002",
+                    "Title": "BookmarksBar",
+                    "Sync": ["ServerID": "srv-bar-01"],
+                    "Children": [
+                        [
+                            "WebBookmarkType": "WebBookmarkTypeLeaf",
+                            "WebBookmarkUUID": "BM-UUID-1001",
+                            "URLString": "https://portal.example.test/",
+                            "URIDictionary": ["title": "Portal"],
+                            "Sync": ["ServerID": "srv-bm-1001", "ExtraFlag": true],
+                            "CustomUnknownKey": "preserve-me",
+                        ],
+                        [
+                            "WebBookmarkType": "WebBookmarkTypeList",
+                            "WebBookmarkUUID": "FOLD-UUID-2001",
+                            "Title": "Reference",
+                            "Sync": ["ServerID": "srv-fold-2001"],
+                            "Children": [
+                                [
+                                    "WebBookmarkType": "WebBookmarkTypeLeaf",
+                                    "WebBookmarkUUID": "BM-UUID-1002",
+                                    "URLString": "https://docs.example.test/api",
+                                    "URIDictionary": ["title": "API Docs"],
+                                    "Sync": ["ServerID": "srv-bm-1002"],
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+                [
+                    "WebBookmarkType": "WebBookmarkTypeList",
+                    "WebBookmarkUUID": "MENU-UUID-0003",
+                    "Title": "BookmarksMenu",
+                    "Children": [[String: Any]](),
+                ],
+                [
+                    "WebBookmarkType": "WebBookmarkTypeList",
+                    "WebBookmarkUUID": "RL-UUID-9999",
+                    "Title": "com.apple.ReadingList",
+                    "Children": [
+                        [
+                            "WebBookmarkType": "WebBookmarkTypeLeaf",
+                            "WebBookmarkUUID": "RL-ITEM-1",
+                            "URLString": "https://readinglist.example.test/essay",
+                            "URIDictionary": ["title": "Saved Essay"],
+                        ],
+                    ],
+                ],
+            ],
+        ]
+        let data = try PropertyListSerialization.data(fromPropertyList: plist, format: .binary, options: 0)
+        try data.write(to: url, options: .atomic)
+    }
+
+    @Test("Preserves UUIDs, iCloud Sync/ServerID fields, and Reading List across full sync")
+    func preservesMetadataAndReadingList() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("tidemarks-safari-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let plistURL = dir.appendingPathComponent("Bookmarks.plist")
+        try writeRealisticFixture(to: plistURL)
+
+        let safari = SafariStore(plistURL: plistURL, isRunning: { false })
+        let chrome = InMemorySource(id: .chrome, toolbar: [
+            .bookmark("c1", "Portal", "https://portal.example.test"),
+            .bookmark("c2", "Chrome New", "https://new-from-chrome.example.test"),
+        ])
+
+        let store = try StateStore(directory: dir)
+        let engine = try SyncEngine(store: store, backupDirectory: dir.appendingPathComponent("backups", isDirectory: true))
+
+        let outcome = try await engine.syncNow(sources: [safari, chrome])
+        #expect(outcome.historyEntry.success)
+        #expect(outcome.backupsCreated.contains { $0.source == .safari })
+
+        // Verify Safari now has 3 bookmarks (Portal, API Docs, Chrome New)
+        let treeAfter = try await safari.readTree()
+        #expect(treeAfter.bookmarkCount == 3)
+
+        // Inspect raw plist on disk to confirm unknown fields & Reading List survived intact
+        let rawData = try Data(contentsOf: plistURL)
+        let rawObj = try PropertyListSerialization.propertyList(from: rawData, options: [], format: nil) as! [String: Any]
+        #expect((rawObj["WebBookmarkFileVersion"] as? Int) == 1)
+        let rootSync = rawObj["Sync"] as? [String: Any]
+        #expect((rootSync?["SyncGeneration"] as? Int) == 42)
+
+        let sections = rawObj["Children"] as! [[String: Any]]
+        #expect(sections.contains { ($0["Title"] as? String) == "History" })
+        let readingList = try #require(sections.first { ($0["Title"] as? String) == "com.apple.ReadingList" })
+        let rlChildren = readingList["Children"] as! [[String: Any]]
+        #expect(rlChildren.count == 1)
+        #expect((rlChildren[0]["WebBookmarkUUID"] as? String) == "RL-ITEM-1")
+
+        let bar = try #require(sections.first { ($0["Title"] as? String) == "BookmarksBar" })
+        let barChildren = bar["Children"] as! [[String: Any]]
+        let portal = try #require(barChildren.first { ($0["WebBookmarkUUID"] as? String) == "BM-UUID-1001" })
+        #expect((portal["CustomUnknownKey"] as? String) == "preserve-me")
+        let portalSync = portal["Sync"] as? [String: Any]
+        #expect((portalSync?["ServerID"] as? String) == "srv-bm-1001")
+
+        // Second sync must be 100% idempotent (0 ops)
+        let outcome2 = try await engine.syncNow(sources: [safari, chrome])
+        #expect(outcome2.historyEntry.totalOperations == 0)
+    }
+
+    @Test("Refuses to write when Safari is running")
+    func refusesWriteWhenRunning() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("tidemarks-safari-run-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let plistURL = dir.appendingPathComponent("Bookmarks.plist")
+        try writeRealisticFixture(to: plistURL)
+
+        let safari = SafariStore(plistURL: plistURL, isRunning: { true })
+        let avail = await safari.checkAvailability()
+        if case .browserMustClose = avail {
+            // expected
+        } else {
+            Issue.record("Expected browserMustClose, got \(avail)")
+        }
+
+        await #expect(throws: SyncError.writeFailed(.safari, "Safari is currently running. Quit Safari and try again.")) {
+            _ = try await safari.apply(ops: [
+                .create(ref: "t1", parent: .native("BAR-UUID-0002"), index: 0, kind: .bookmark, title: "X", url: "https://x.example.test"),
+            ])
+        }
+    }
+
+    @Test("Backup and restore reverts Safari plist byte-for-byte")
+    func safariBackupAndRestore() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("tidemarks-safari-bak-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let plistURL = dir.appendingPathComponent("Bookmarks.plist")
+        try writeRealisticFixture(to: plistURL)
+        let originalBytes = try Data(contentsOf: plistURL)
+
+        let safari = SafariStore(plistURL: plistURL, isRunning: { false })
+        let backup = try await safari.createBackup(in: dir.appendingPathComponent("backups", isDirectory: true), syncID: "sync-1")
+
+        _ = try await safari.apply(ops: [
+            .create(ref: "t1", parent: .native("BAR-UUID-0002"), index: 0, kind: .bookmark, title: "Added", url: "https://added.example.test"),
+        ])
+        #expect((try await safari.readTree()).bookmarkCount == 3)
+
+        try await safari.restoreBackup(from: URL(fileURLWithPath: backup.filePath))
+        let restoredBytes = try Data(contentsOf: plistURL)
+        #expect(restoredBytes == originalBytes)
+        #expect((try await safari.readTree()).bookmarkCount == 2)
+    }
+}

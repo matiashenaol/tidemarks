@@ -1,0 +1,262 @@
+import Foundation
+import TidemarksCore
+
+enum AppLanguage: String, CaseIterable, Identifiable {
+    case system
+    case es
+    case en
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .system: return "Sistema / System"
+        case .es: return "Español"
+        case .en: return "English"
+        }
+    }
+
+    var isSpanish: Bool {
+        switch self {
+        case .es: return true
+        case .en: return false
+        case .system:
+            return Locale.preferredLanguages.first?.lowercased().hasPrefix("es") ?? false
+        }
+    }
+}
+
+struct L10n {
+    let es: Bool
+
+    init(_ language: AppLanguage) {
+        self.es = language.isSpanish
+    }
+
+    private func s(_ en: String, _ spanish: String) -> String {
+        es ? spanish : en
+    }
+
+    // MARK: - Navigation
+    func tabTitle(_ tab: AppState.Tab) -> String {
+        switch tab {
+        case .overview: return s("Overview", "Resumen")
+        case .conflicts: return s("Conflicts", "Conflictos")
+        case .backups: return s("Backups", "Respaldos")
+        case .history: return s("History", "Historial")
+        case .settings: return s("Settings", "Ajustes")
+        }
+    }
+
+    var setupGuide: String { s("Setup Guide", "Guía de inicio") }
+
+    // MARK: - Dashboard Header
+    var subtitle: String {
+        s("Local-first bookmark bridge for Safari, Chrome, and Brave",
+          "Puente local de marcadores para Safari, Chrome y Brave")
+    }
+    var localBadge: String { s("100% Local · Private", "100 % Local · Privado") }
+    var browsers: String { s("Browsers", "Navegadores") }
+    var refresh: String { s("Refresh", "Actualizar") }
+
+    // MARK: - Availability labels
+    func availabilityLabel(_ avail: BrowserAvailability) -> String {
+        switch avail {
+        case .ready: return s("Ready", "Listo")
+        case .notInstalled: return s("Not Detected", "No detectado")
+        case .permissionRequired: return s("Permission Needed", "Permiso requerido")
+        case .browserMustClose: return s("Close Browser", "Cerrar navegador")
+        case .extensionNotConnected: return s("Extension Disconnected", "Extensión desconectada")
+        case .error: return s("Error", "Error")
+        }
+    }
+
+    func bookmarksCount(_ n: Int) -> String {
+        s("\(n) bookmarks", "\(n) marcadores")
+    }
+
+    var notDetectedDetail: String { s("Not detected on this Mac.", "No detectado en este Mac.") }
+    var openSystemSettings: String { s("Open System Settings", "Abrir Ajustes del Sistema") }
+    var setupExtension: String { s("Setup Extension", "Configurar extensión") }
+
+    // MARK: - Sync Action & Preview
+    var manualSyncTitle: String { s("Manual Synchronization", "Sincronización manual") }
+    var manualSyncDesc: String {
+        s("Tidemarks analyzes your browsers first, creates local backups before writing, and never overwrites ambiguous conflicts.",
+          "Tidemarks analiza primero tus navegadores, crea respaldos locales antes de escribir y nunca sobrescribe conflictos ambiguos.")
+    }
+    var syncNow: String { s("Sync Now", "Sincronizar ahora") }
+    var analyzing: String { s("Analyzing...", "Analizando...") }
+    var firstSyncPreview: String {
+        s("First Sync Preview (Safe Union — No Deletions)",
+          "Vista previa de primera sincronización (Unión segura — sin borrados)")
+    }
+    var syncPreview: String { s("Sync Preview", "Vista previa de sincronización") }
+    func totalOps(_ n: Int) -> String { s("\(n) total operation(s)", "\(n) operación(es) en total") }
+    var noChanges: String { s("No changes", "Sin cambios") }
+    func added(_ n: Int) -> String { s("+\(n) added", "+\(n) añadidos") }
+    func updated(_ n: Int) -> String { s("~\(n) updated", "~\(n) actualizados") }
+    func moved(_ n: Int) -> String { s("↔\(n) moved", "↔\(n) movidos") }
+    func removed(_ n: Int) -> String { s("−\(n) removed", "−\(n) eliminados") }
+    func conflictsDetected(total: Int, unresolved: Int) -> String {
+        s("\(total) conflict(s) detected (\(unresolved) unresolved). Ambiguous items will keep their previous value and be saved in Conflicts.",
+          "\(total) conflicto(s) detectado(s) (\(unresolved) sin resolver). Los elementos ambiguos mantendrán su valor anterior y se guardarán en Conflictos.")
+    }
+    func massDeleteWarning(_ summary: String) -> String {
+        s("Mass-deletion safety brake triggered (\(summary)). Confirm only if you intentionally deleted these bookmarks.",
+          "Freno anti-borrado masivo activado (\(summary)). Confirma solo si borraste estos marcadores intencionalmente.")
+    }
+    var cancel: String { s("Cancel", "Cancelar") }
+    var confirmDeletionsApply: String { s("Confirm Deletions & Apply", "Confirmar borrados y aplicar") }
+    var backUpAndApply: String { s("Back Up & Apply", "Respaldar y aplicar") }
+    func lastSync(_ dateStr: String) -> String { s("Last Sync · \(dateStr)", "Última sincronización · \(dateStr)") }
+    func changesCount(_ n: Int) -> String { s("\(n) change(s)", "\(n) cambio(s)") }
+    var viewHistory: String { s("View History", "Ver historial") }
+
+    // MARK: - Status Banners
+    var needTwoBrowsers: String {
+        s("At least two browsers must be Ready before syncing. Check the cards above for what's needed.",
+          "Se necesitan al menos dos navegadores en estado Listo para sincronizar. Revisa las tarjetas de arriba.")
+    }
+    var alreadyInSync: String {
+        s("All ready browsers are already in sync. Zero changes needed.",
+          "Todos los navegadores listos ya están sincronizados. Cero cambios necesarios.")
+    }
+    var bridgeRegistered: String {
+        s("Local Native Messaging bridge registered for Chrome and Brave.",
+          "Puente local de Native Messaging registrado para Chrome y Brave.")
+    }
+    var extensionFolderNotFound: String {
+        s("Extension folder not found in app bundle.",
+          "No se encontró la carpeta Extension dentro de la app.")
+    }
+    var resetDone: String {
+        s("Sync state reset. Your backups were kept. The next sync will run as a safe first-sync union.",
+          "Estado de sincronización reiniciado. Tus respaldos se conservaron. La próxima sincronización hará una unión segura.")
+    }
+
+    // MARK: - Onboarding
+    var back: String { s("Back", "Atrás") }
+    var continueBtn: String { s("Continue", "Continuar") }
+    var getStarted: String { s("Get Started", "Empezar") }
+    var welcomeTitle: String { s("Welcome to Tidemarks", "Bienvenido a Tidemarks") }
+    var welcomeSubtitle: String {
+        s("Keep your native bookmarks in sync across Safari, Chrome, and Brave — entirely on your Mac.",
+          "Mantén tus marcadores nativos sincronizados entre Safari, Chrome y Brave, completamente en tu Mac.")
+    }
+    var welcomePoint1: String {
+        s("Local-first & private: zero cloud accounts, zero telemetry.",
+          "Local y privado: sin cuentas en la nube ni telemetría.")
+    }
+    var welcomePoint2: String {
+        s("Safe first sync: merges libraries without deleting anything.",
+          "Primera sincronización segura: une bibliotecas sin borrar nada.")
+    }
+    var welcomePoint3: String {
+        s("Automatic backups before every write and deterministic conflict handling.",
+          "Respaldos automáticos antes de escribir y manejo determinista de conflictos.")
+    }
+    var safariStepTitle: String { s("Step 1 · Safari Access (Experimental)", "Paso 1 · Acceso a Safari (Experimental)") }
+    var safariStepDesc: String {
+        s("macOS protects Safari's bookmarks file. To sync Safari, grant Full Disk Access to Tidemarks and close Safari before running a sync.",
+          "macOS protege el archivo de marcadores de Safari. Para sincronizar Safari, concede Acceso total al disco a Tidemarks y cierra Safari antes de sincronizar.")
+    }
+    var safariStepNote: String {
+        s("Tidemarks never touches your Reading List or History, and creates a verified backup before any change.",
+          "Tidemarks nunca toca tu Lista de lectura ni tu Historial, y crea un respaldo verificado antes de cada cambio.")
+    }
+    var openFDA: String { s("Open Full Disk Access Settings", "Abrir Acceso total al disco") }
+    var recheck: String { s("Re-check", "Comprobar") }
+    func safariStatus(_ label: String) -> String { s("Safari status: \(label)", "Estado de Safari: \(label)") }
+
+    var chromiumStepTitle: String { s("Step 2 · Chrome & Brave Extension", "Paso 2 · Extensión de Chrome y Brave") }
+    var chromiumStepDesc: String {
+        s("To stay 100% compatible with Google Sync and Brave Sync, Tidemarks uses the official bookmarks API via a tiny local extension.",
+          "Para ser 100 % compatible con Google Sync y Brave Sync, Tidemarks usa la API oficial de marcadores mediante una pequeña extensión local.")
+    }
+    var stepRegisterBridge: String { s("1. Register the local Native Messaging bridge:", "1. Registra el puente local de Native Messaging:") }
+    var registeredCheck: String { s("Registered ✓", "Registrado ✓") }
+    var registerBridge: String { s("Register Bridge", "Registrar puente") }
+    var stepRevealExt: String { s("2. Reveal the Extension folder:", "2. Muestra la carpeta de la extensión:") }
+    var revealExtFolder: String { s("Reveal Extension Folder", "Mostrar carpeta Extension") }
+    var stepLoadUnpacked: String {
+        s("3. Open chrome://extensions (or brave://extensions), enable Developer mode, click \"Load unpacked\", and select the Extension folder.",
+          "3. Abre chrome://extensions (o brave://extensions), activa el Modo de desarrollador, pulsa \"Cargar extensión sin empaquetar\" y selecciona la carpeta Extension.")
+    }
+
+    // MARK: - Secondary Views
+    var syncHistory: String { s("Sync History", "Historial de sincronización") }
+    var noSyncsYet: String { s("No Syncs Yet", "Aún no hay sincronizaciones") }
+    var noSyncsDesc: String {
+        s("Run your first sync from Overview to see history here.",
+          "Ejecuta tu primera sincronización desde Resumen para ver el historial aquí.")
+    }
+    func conflictsBadge(_ n: Int) -> String { s("\(n) conflict(s)", "\(n) conflicto(s)") }
+
+    var localBackups: String { s("Local Backups", "Respaldos locales") }
+    var revealBackupFolder: String { s("Reveal Backup Folder", "Abrir carpeta de respaldos") }
+    var noBackupsYet: String { s("No Backups Yet", "Aún no hay respaldos") }
+    var noBackupsDesc: String {
+        s("Tidemarks automatically backs up each browser before writing changes.",
+          "Tidemarks respalda automáticamente cada navegador antes de aplicar cambios.")
+    }
+    var restore: String { s("Restore", "Restaurar") }
+    func restoreTitle(_ browser: String) -> String {
+        s("Restore \(browser) Backup?", "¿Restaurar respaldo de \(browser)?")
+    }
+    func restoreMessage(_ browser: String, _ dateStr: String) -> String {
+        s("This will restore \(browser) bookmarks to the state saved on \(dateStr).",
+          "Esto restaurará los marcadores de \(browser) al estado guardado el \(dateStr).")
+    }
+
+    var conflictsTitle: String { s("Conflicts", "Conflictos") }
+    var noConflicts: String { s("No Conflicts", "Sin conflictos") }
+    var noConflictsDesc: String {
+        s("When two browsers edit the same bookmark differently, Tidemarks preserves the previous version and records it here.",
+          "Cuando dos navegadores editan distinto el mismo marcador, Tidemarks conserva la versión anterior y lo registra aquí.")
+    }
+    var unresolved: String { s("Unresolved", "Sin resolver") }
+    var resolved: String { s("Resolved", "Resuelto") }
+    func resolutionText(_ res: String) -> String { s("Resolution: \(res)", "Resolución: \(res)") }
+    var markReviewed: String { s("Mark Reviewed (Keep Preserved Version)", "Marcar revisado (mantener versión anterior)") }
+
+    // MARK: - Settings
+    var generalSection: String { s("General", "General") }
+    var languageLabel: String { s("Language", "Idioma") }
+    var bridgeSection: String { s("Browser Extension Bridge", "Puente de extensión del navegador") }
+    var nativeHostLabel: String { s("Native Messaging Host", "Host de Native Messaging") }
+    var installed: String { s("Installed", "Instalado") }
+    var notInstalled: String { s("Not Installed", "No instalado") }
+    var registerRepair: String { s("Register / Repair", "Registrar / Reparar") }
+    var extensionFolderLabel: String { s("Extension Folder", "Carpeta de extensión") }
+    var revealInFinder: String { s("Reveal in Finder", "Mostrar en Finder") }
+    var extensionIDLabel: String { s("Extension ID", "ID de extensión") }
+    var safariPermsSection: String { s("Safari Permissions", "Permisos de Safari") }
+    var fullDiskAccess: String { s("Full Disk Access", "Acceso total al disco") }
+    var storageSection: String { s("Storage & Maintenance", "Almacenamiento y mantenimiento") }
+    var localStateLabel: String { s("Local State", "Estado local") }
+    var localStatePath: String {
+        s("Stored locally in Application Support/Tidemarks",
+          "Guardado localmente en Application Support/Tidemarks")
+    }
+    var openBackupsFolder: String { s("Open Backups Folder", "Abrir carpeta de respaldos") }
+    var onboardingLabel: String { s("Onboarding", "Guía inicial") }
+    var openSetupGuide: String { s("Open Setup Guide", "Abrir guía de inicio") }
+    var syncStateLabel: String { s("Sync State", "Estado de sincronización") }
+    var resetSyncState: String { s("Reset Sync State", "Reiniciar estado de sincronización") }
+    var resetAlertTitle: String { s("Reset Sync State?", "¿Reiniciar estado de sincronización?") }
+    var resetBtn: String { s("Reset", "Reiniciar") }
+    var resetAlertMsg: String {
+        s("This clears Tidemarks' internal ID map and snapshot so the next sync runs as a safe first-sync union. Your bookmarks and backups are not touched.",
+          "Esto limpia el mapa interno de IDs y el snapshot para que la próxima sincronización haga una unión segura. Tus marcadores y respaldos no se tocan.")
+    }
+
+    // MARK: - Support
+    var supportSection: String { s("Support Development", "Apoyar el proyecto") }
+    var supportTitle: String { s("Support Tidemarks", "Apoyar Tidemarks") }
+    var supportDesc: String {
+        s("Tidemarks is free and 100% local. If it saves you time, you can support its development.",
+          "Tidemarks es gratis y 100 % local. Si te ahorra tiempo, puedes apoyar su desarrollo.")
+    }
+    var supportButton: String { s("Buy a Coffee / Donate", "Apoyar en Polar") }
+}
