@@ -320,15 +320,19 @@ public final class ChromiumBridgeSource: BookmarkSource {
             return .extensionNotConnected("Open \(id.displayName) with the Tidemarks extension installed.")
         }
         do {
-            let tree = try await readTree()
+            let tree = try await readTree(timeoutSeconds: 3)
             return .ready(bookmarkCount: tree.bookmarkCount, detail: info.profileLabel)
         } catch {
-            return .error(error.localizedDescription)
+            return .extensionNotConnected("Waiting for \(id.displayName) extension to respond.")
         }
     }
 
     public func readTree() async throws -> SourceTree {
-        let resp = try await bridge.request(source: id, payload: ["type": "getTree"])
+        try await readTree(timeoutSeconds: 15)
+    }
+
+    public func readTree(timeoutSeconds: Double) async throws -> SourceTree {
+        let resp = try await bridge.request(source: id, payload: ["type": "getTree"], timeoutSeconds: timeoutSeconds)
         guard let treeDict = resp["tree"] as? [String: Any],
               let toolbarDict = treeDict["toolbar"] as? [String: Any],
               let otherDict = treeDict["other"] as? [String: Any] else {

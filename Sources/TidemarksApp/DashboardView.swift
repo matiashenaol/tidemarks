@@ -26,6 +26,9 @@ struct DashboardView: View {
             }
             .padding(24)
         }
+        .task {
+            await app.refreshStatus()
+        }
     }
 
     private var headerSection: some View {

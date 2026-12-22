@@ -194,13 +194,20 @@ final class AppState: ObservableObject {
     }
 
     func refreshStatus() async {
-        async let s = safariSource.checkAvailability()
-        async let c = chromeSource.checkAvailability()
-        async let b = braveSource.checkAvailability()
-        availability[.safari] = await s
-        availability[.chrome] = await c
-        availability[.brave] = await b
         nativeBridgeInstalled = NativeMessagingInstaller.isInstalled(for: .chrome) || NativeMessagingInstaller.isInstalled(for: .brave)
+
+        let safari = safariSource
+        let chrome = chromeSource
+        let brave = braveSource
+
+        await withTaskGroup(of: (SourceID, BrowserAvailability).self) { group in
+            group.addTask { (.safari, await safari.checkAvailability()) }
+            group.addTask { (.chrome, await chrome.checkAvailability()) }
+            group.addTask { (.brave, await brave.checkAvailability()) }
+            for await (sid, avail) in group {
+                self.availability[sid] = avail
+            }
+        }
     }
 
     func prepareSync() async {

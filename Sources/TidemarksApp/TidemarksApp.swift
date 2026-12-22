@@ -64,6 +64,13 @@ struct MenuBarMenuView: View {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Terminate any older running instance of Tidemarks so bridge.sock and SQLite never conflict
+        let currentPID = ProcessInfo.processInfo.processIdentifier
+        if let bundleID = Bundle.main.bundleIdentifier {
+            for other in NSRunningApplication.runningApplications(withBundleIdentifier: bundleID) where other.processIdentifier != currentPID {
+                other.terminate()
+            }
+        }
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
     }
