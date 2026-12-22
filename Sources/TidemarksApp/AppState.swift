@@ -73,11 +73,6 @@ final class AppState: ObservableObject {
             UserDefaults.standard.set(keepInMenuBar, forKey: "keep_in_menu_bar")
         }
     }
-    @Published var showMenuBarIcon: Bool = true {
-        didSet {
-            try? store.setKV("show_menu_bar_icon", showMenuBarIcon ? "1" : "0")
-        }
-    }
     @Published var launchAtLogin: Bool = false {
         didSet {
             applyLaunchAtLogin(launchAtLogin)
@@ -151,11 +146,6 @@ final class AppState: ObservableObject {
             self.keepInMenuBar = (savedMenuBar == "1")
         } else {
             self.keepInMenuBar = true
-        }
-        if let savedShowIcon = try? store.getKV("show_menu_bar_icon") {
-            self.showMenuBarIcon = (savedShowIcon == "1")
-        } else {
-            self.showMenuBarIcon = true
         }
         UserDefaults.standard.set(self.keepInMenuBar, forKey: "keep_in_menu_bar")
         self.launchAtLogin = (SMAppService.mainApp.status == .enabled)

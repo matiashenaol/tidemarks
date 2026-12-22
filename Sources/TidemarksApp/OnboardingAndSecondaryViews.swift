@@ -408,6 +408,7 @@ struct SecondaryViews {
 
     struct SettingsView: View {
         @EnvironmentObject var app: AppState
+        @AppStorage("show_menu_bar_icon") private var showMenuBarIcon = true
         @State private var confirmReset = false
 
         var body: some View {
@@ -420,7 +421,7 @@ struct SecondaryViews {
                     }
                     .pickerStyle(.segmented)
                     Toggle(app.t.keepInMenuBar, isOn: $app.keepInMenuBar)
-                    Toggle(app.t.showMenuBarIcon, isOn: $app.showMenuBarIcon)
+                    Toggle(app.t.showMenuBarIcon, isOn: $showMenuBarIcon)
                     Toggle(app.t.launchAtLogin, isOn: $app.launchAtLogin)
                 }
 

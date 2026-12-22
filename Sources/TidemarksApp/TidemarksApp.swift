@@ -5,6 +5,7 @@ import AppKit
 struct TidemarksApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
     @StateObject private var appState = AppState()
+    @AppStorage("show_menu_bar_icon") private var showMenuBarIcon = true
 
     var body: some Scene {
         WindowGroup("Tidemarks", id: "main") {
@@ -18,7 +19,7 @@ struct TidemarksApp: App {
         }
         .windowResizability(.contentMinSize)
 
-        MenuBarExtra("Tidemarks", systemImage: "bookmark.circle.fill", isInserted: $appState.showMenuBarIcon) {
+        MenuBarExtra("Tidemarks", systemImage: "bookmark.circle.fill", isInserted: $showMenuBarIcon) {
             MenuBarMenuView()
                 .environmentObject(appState)
         }
