@@ -324,6 +324,20 @@ struct SecondaryViews {
                     .pickerStyle(.segmented)
                 }
 
+                Section(app.t.autoSyncSection) {
+                    Toggle(app.t.autoSyncToggle, isOn: $app.autoSyncEnabled)
+                    Picker(app.t.autoSyncIntervalLabel, selection: $app.autoSyncIntervalMinutes) {
+                        ForEach([2, 5, 15, 30], id: \.self) { mins in
+                            Text(app.t.autoSyncMinutes(mins)).tag(mins)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .disabled(!app.autoSyncEnabled)
+                    Text(app.t.autoSyncSafetyNote)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
                 Section(app.t.bridgeSection) {
                     LabeledContent(app.t.nativeHostLabel) {
                         HStack {

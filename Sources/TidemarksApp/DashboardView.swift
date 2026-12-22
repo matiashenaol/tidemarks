@@ -108,33 +108,51 @@ struct DashboardView: View {
     }
 
     private var syncActionCard: some View {
-        HStack(spacing: 16) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(app.t.manualSyncTitle)
-                    .font(.headline)
-                Text(app.t.manualSyncDesc)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-            Button {
-                Task { await app.prepareSync() }
-            } label: {
-                HStack(spacing: 8) {
-                    if app.isBusy {
-                        ProgressView().controlSize(.small)
-                    } else {
-                        Image(systemName: "arrow.triangle.2.circlepath")
-                    }
-                    Text(app.isBusy ? app.t.analyzing : app.t.syncNow)
-                        .fontWeight(.semibold)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 16) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(app.t.manualSyncTitle)
+                        .font(.headline)
+                    Text(app.t.manualSyncDesc)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
+                Spacer()
+                Button {
+                    Task { await app.prepareSync() }
+                } label: {
+                    HStack(spacing: 8) {
+                        if app.isBusy {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Image(systemName: "arrow.triangle.2.circlepath")
+                        }
+                        Text(app.isBusy ? app.t.analyzing : app.t.syncNow)
+                            .fontWeight(.semibold)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .disabled(app.isBusy || app.readySources.count < 2)
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .disabled(app.isBusy || app.readySources.count < 2)
+
+            Divider()
+
+            HStack {
+                Toggle(isOn: $app.autoSyncEnabled) {
+                    HStack(spacing: 6) {
+                        Image(systemName: app.autoSyncEnabled ? "bolt.circle.fill" : "bolt.slash.circle")
+                            .foregroundStyle(app.autoSyncEnabled ? .green : .secondary)
+                        Text(app.autoSyncEnabled ? app.t.autoSyncActiveBadge(app.autoSyncIntervalMinutes) : app.t.autoSyncOffBadge)
+                            .font(.caption.weight(.medium))
+                    }
+                }
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                Spacer()
+            }
         }
         .padding(18)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))

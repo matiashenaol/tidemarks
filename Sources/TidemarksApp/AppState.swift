@@ -43,6 +43,20 @@ final class AppState: ObservableObject {
     @Published var backups: [BackupRecord] = []
     @Published var showOnboarding = false
     @Published var nativeBridgeInstalled = false
+    @Published var autoSyncEnabled = false {
+        didSet {
+            try? store.setKV("auto_sync_enabled", autoSyncEnabled ? "1" : "0")
+            restartAutoSyncTimer()
+        }
+    }
+    @Published var autoSyncIntervalMinutes: Int = 5 {
+        didSet {
+            try? store.setKV("auto_sync_interval_minutes", String(autoSyncIntervalMinutes))
+            restartAutoSyncTimer()
+        }
+    }
+
+    private var autoSyncTask: Task<Void, Never>?
 
     let store: StateStore
     let engine: SyncEngine
@@ -80,10 +94,15 @@ final class AppState: ObservableObject {
         if let savedLang = try? store.getKV("app_language"), let parsed = AppLanguage(rawValue: savedLang) {
             self.language = parsed
         }
+        self.autoSyncEnabled = (try? store.getKV("auto_sync_enabled")) == "1"
+        if let savedInterval = try? store.getKV("auto_sync_interval_minutes"), let mins = Int(savedInterval), [2, 5, 15, 30].contains(mins) {
+            self.autoSyncIntervalMinutes = mins
+        }
         self.nativeBridgeInstalled = NativeMessagingInstaller.isInstalled(for: .chrome) || NativeMessagingInstaller.isInstalled(for: .brave)
 
         reloadStoredData()
         Task { await refreshStatus() }
+        restartAutoSyncTimer()
     }
 
     var t: L10n { L10n(language) }
@@ -170,6 +189,59 @@ final class AppState: ObservableObject {
 
     func cancelPlan() {
         currentPlan = nil
+    }
+
+    // MARK: - Auto-Sync Scheduler
+
+    private func restartAutoSyncTimer() {
+        autoSyncTask?.cancel()
+        autoSyncTask = nil
+        guard autoSyncEnabled else { return }
+
+        let intervalSeconds = max(60, autoSyncIntervalMinutes * 60)
+        autoSyncTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: UInt64(intervalSeconds) * 1_000_000_000)
+                guard !Task.isCancelled else { break }
+                await self?.runAutoSyncTick()
+            }
+        }
+    }
+
+    func runAutoSyncTick() async {
+        // Never interrupt a manual sync or an unconfirmed plan preview
+        guard autoSyncEnabled, !isBusy, currentPlan == nil else { return }
+        // Require at least one manual first sync so initial union is always user-reviewed
+        guard (try? store.loadBaseTree()) != nil else { return }
+
+        await refreshStatus()
+        let ready = readySources
+        guard ready.count >= 2 else { return }
+
+        isBusy = true
+        defer { isBusy = false }
+
+        do {
+            let plan = try await engine.plan(sources: ready)
+            guard plan.hasChanges || !plan.conflicts.isEmpty else { return }
+
+            if plan.requiresMassDeleteConfirmation {
+                // Pause and surface preview card for manual confirmation
+                self.currentPlan = plan
+                self.statusBanner = (true, t.autoSyncMassDeletePaused)
+                return
+            }
+
+            let outcome = try await engine.apply(plan: plan, sources: ready, confirmMassDelete: false)
+            reloadStoredData()
+            await refreshStatus()
+            let ops = outcome.historyEntry.totalOperations
+            if ops > 0 {
+                statusBanner = (false, "\(t.syncNow): \(t.changesCount(ops))")
+            }
+        } catch {
+            // Silent on transient errors (e.g. Safari open); user sees status on browser card
+        }
     }
 
     func completeOnboarding() {

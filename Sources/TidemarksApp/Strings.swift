@@ -259,4 +259,22 @@ struct L10n {
           "Tidemarks es gratis y 100 % local. Si te ahorra tiempo, puedes apoyar su desarrollo.")
     }
     var supportButton: String { s("Buy a Coffee / Donate", "Apoyar en Polar") }
+
+    // MARK: - Auto-Sync
+    var autoSyncSection: String { s("Automatic Sync", "Sincronización automática") }
+    var autoSyncToggle: String { s("Enable Auto-Sync", "Activar sincronización automática") }
+    var autoSyncIntervalLabel: String { s("Check Every", "Comprobar cada") }
+    func autoSyncMinutes(_ m: Int) -> String { s("\(m) min", "\(m) min") }
+    func autoSyncActiveBadge(_ m: Int) -> String {
+        s("Auto-sync ON · every \(m) min", "Auto-sync activo · cada \(m) min")
+    }
+    var autoSyncOffBadge: String { s("Auto-sync OFF", "Auto-sync desactivado") }
+    var autoSyncSafetyNote: String {
+        s("Runs automatically only after your first manual sync and pauses if the mass-deletion safety brake triggers.",
+          "Solo corre automáticamente tras tu primera sincronización manual y se pausa si se activa el freno anti-borrado masivo.")
+    }
+    var autoSyncMassDeletePaused: String {
+        s("Auto-sync paused: mass-deletion safety brake triggered. Review and confirm below.",
+          "Auto-sync pausado: se activó el freno anti-borrado masivo. Revisa y confirma abajo.")
+    }
 }
