@@ -16,6 +16,16 @@
   Keep using each browser's native bookmarks — no cloud accounts, no external servers, no telemetry.
 </p>
 
+<p align="center">
+  <a href="https://github.com/matiashenaol/tidemarks/releases/latest">
+    <img src="https://img.shields.io/badge/Download-v1.0.0_macOS-1E6FA8?style=for-the-badge&logo=apple&logoColor=white" alt="Download v1.0.0">
+  </a>
+  <a href="https://buy.polar.sh/polar_cl_maLxVPh5NOD1UNKFMwbmtbJoItJv12dW4c7rG12hxRp">
+    <img src="https://img.shields.io/badge/Support_Tidemarks-Polar.sh-EC4899?style=for-the-badge&logo=heart&logoColor=white" alt="Support Tidemarks on Polar">
+  </a>
+  <img src="https://img.shields.io/badge/macOS-14.0%2B-0E4A7B?style=for-the-badge" alt="macOS 14.0+">
+</p>
+
 ---
 
 ## Overview

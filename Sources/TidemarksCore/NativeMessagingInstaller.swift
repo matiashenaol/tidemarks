@@ -4,8 +4,10 @@ import Foundation
 /// the Tidemarks browser extension can talk to the local `tidemarks-bridge` binary.
 public enum NativeMessagingInstaller {
     public static let hostName = "app.tidemarks.bridge"
-    /// Deterministic extension ID derived from the fixed public key in `Extension/manifest.json`.
-    public static var extensionID = "ndkhmibhfmefhdkbdidejabihdgfjpnc"
+    /// Official Chrome Web Store Extension ID.
+    public static var extensionID = "johhmhdmhmjoinhfenonfkmadnphefbb"
+    /// Deterministic local/unpacked Extension ID (from Extension/manifest.json key).
+    public static let localDevExtensionID = "ndkhmibhfmefhdkbdidejabihdgfjpnc"
 
     public static func manifestURL(for source: SourceID) -> URL? {
         let home = FileManager.default.homeDirectoryForCurrentUser
@@ -20,7 +22,10 @@ public enum NativeMessagingInstaller {
     }
 
     public static func install(bridgeBinaryPath: String, extraAllowedExtensionIDs: [String] = []) throws {
-        var origins = ["chrome-extension://\(extensionID)/"]
+        var origins = [
+            "chrome-extension://\(extensionID)/",
+            "chrome-extension://\(localDevExtensionID)/",
+        ]
         for extra in extraAllowedExtensionIDs where !extra.isEmpty {
             let o = "chrome-extension://\(extra)/"
             if !origins.contains(o) { origins.append(o) }
