@@ -1,0 +1,32 @@
+{
+  "extName": {
+    "message": "Tidemarks Bridge"
+  },
+  "extDesc": {
+    "message": "Puente local que conecta tus marcadores de Chrome, Brave, Edge, Vivaldi o Arc con la app Tidemarks en macOS usando la API oficial."
+  },
+  "connected": {
+    "message": "Conectado a Tidemarks"
+  },
+  "connectedDetail": {
+    "message": "Listo para sincronizar marcadores localmente usando la API oficial."
+  },
+  "waiting": {
+    "message": "Esperando a Tidemarks"
+  },
+  "waitingDetail": {
+    "message": "Abre la app Tidemarks en tu Mac para conectar."
+  },
+  "syncNow": {
+    "message": "Sincronizar"
+  },
+  "syncSent": {
+    "message": "Sincronizando..."
+  },
+  "reconnect": {
+    "message": "Reconectar"
+  },
+  "support": {
+    "message": "♥ Apoyar Tidemarks"
+  }
+}

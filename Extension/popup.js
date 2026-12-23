@@ -1,17 +1,20 @@
-const isES = (navigator.language || "").toLowerCase().startsWith("es");
+const msg = (key, fallback) => {
+  try {
+    return chrome.i18n.getMessage(key) || fallback;
+  } catch (_) {
+    return fallback;
+  }
+};
+
 const T = {
-  connected: isES ? "Conectado a Tidemarks" : "Connected to Tidemarks",
-  connectedDetail: isES
-    ? "Listo para sincronizar marcadores localmente usando la API oficial."
-    : "Ready to sync bookmarks locally via the official bookmarks API.",
-  waiting: isES ? "Esperando a Tidemarks" : "Waiting for Tidemarks app",
-  waitingDetail: isES
-    ? "Abre la app Tidemarks en tu Mac para conectar."
-    : "Open the Tidemarks macOS app to connect.",
-  syncNow: isES ? "Sincronizar" : "Sync Now",
-  syncSent: isES ? "Sincronizando..." : "Sync requested...",
-  reconnect: isES ? "Reconectar" : "Reconnect",
-  support: isES ? "♥ Apoyar Tidemarks" : "♥ Support Tidemarks",
+  connected: msg("connected", "Connected to Tidemarks"),
+  connectedDetail: msg("connectedDetail", "Ready to sync bookmarks locally via the official bookmarks API."),
+  waiting: msg("waiting", "Waiting for Tidemarks app"),
+  waitingDetail: msg("waitingDetail", "Open the Tidemarks macOS app to connect."),
+  syncNow: msg("syncNow", "Sync Now"),
+  syncSent: msg("syncSent", "Sync requested..."),
+  reconnect: msg("reconnect", "Reconnect"),
+  support: msg("support", "♥ Support Tidemarks"),
 };
 
 const syncBtn = document.getElementById("syncNow");
