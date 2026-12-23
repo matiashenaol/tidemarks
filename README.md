@@ -79,6 +79,13 @@ Instead of replacing your browser's native bookmarks with a third-party cloud se
                      (chrome.bookmarks)              (chrome.bookmarks)
 ```
 
+## Cross-Device Sync (iPhone, iPad & Windows)
+
+Tidemarks runs on your Mac and bridges your native browser libraries locally. Because it stays 100% compatible with each browser's built-in sync:
+
+- **iPhone & iPad:** Turn on **iCloud Safari Bookmarks** on your Mac and iOS devices — changes synced into Safari by Tidemarks automatically appear on iPhone and iPad.
+- **Windows, Linux & Android:** Turn on **Google Sync** (in Chrome) or **Brave Sync** (in Brave) on your Mac and your Windows/Android devices. You do **not** need to install `Tidemarks.app` or the Tidemarks extension on Windows — your Mac acts as the private bridge between Safari/iCloud and Chrome/Brave.
+
 ## Privacy & Local-First Design
 
 - **Zero network requests:** Tidemarks has no backend, no analytics, no crash reporters, and makes no outbound network connections.
