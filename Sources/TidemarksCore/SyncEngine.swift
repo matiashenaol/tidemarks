@@ -1,5 +1,51 @@
 import Foundation
 
+/// Controls which roots and folder names participate in synchronization.
+public struct SyncFilter: Codable, Equatable, Sendable {
+    public var syncToolbar: Bool
+    public var syncOther: Bool
+    /// Case-insensitive folder titles to skip during sync (never modified or deleted).
+    public var excludedFolders: [String]
+
+    public init(syncToolbar: Bool = true, syncOther: Bool = true, excludedFolders: [String] = []) {
+        self.syncToolbar = syncToolbar
+        self.syncOther = syncOther
+        self.excludedFolders = excludedFolders
+    }
+
+    public var isDefault: Bool {
+        syncToolbar && syncOther && excludedFolders.isEmpty
+    }
+
+    public func filter(_ tree: SourceTree) -> SourceTree {
+        let excludedSet = Set(excludedFolders.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }.filter { !$0.isEmpty })
+
+        func prune(_ node: SourceNode) -> SourceNode {
+            var copy = node
+            copy.children = node.children.compactMap { child in
+                if child.kind == .folder && excludedSet.contains(child.title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()) {
+                    return nil
+                }
+                return prune(child)
+            }
+            return copy
+        }
+
+        var out = tree
+        if syncToolbar {
+            out.toolbar = prune(tree.toolbar)
+        } else {
+            out.toolbar = SourceNode(nativeID: tree.toolbar.nativeID, kind: .folder, title: tree.toolbar.title, url: nil, children: [])
+        }
+        if syncOther {
+            out.other = prune(tree.other)
+        } else {
+            out.other = SourceNode(nativeID: tree.other.nativeID, kind: .folder, title: tree.other.title, url: nil, children: [])
+        }
+        return out
+    }
+}
+
 /// Strategy used on the very first sync when no baseline snapshot exists yet.
 public enum FirstSyncStrategy: Hashable, Equatable, Sendable {
     /// Combines all browsers without deleting anything (default, safest).
@@ -79,7 +125,8 @@ public final class SyncEngine {
     /// Computes a dry-run plan without modifying any browser or database state.
     public func plan(
         sources: [any BookmarkSource],
-        firstSyncStrategy: FirstSyncStrategy = .safeUnion
+        firstSyncStrategy: FirstSyncStrategy = .safeUnion,
+        filter: SyncFilter = SyncFilter()
     ) async throws -> SyncPlan {
         guard !isRunning else { throw SyncError.busy }
         let ordered = sources.sorted { $0.id < $1.id }
@@ -93,9 +140,10 @@ public final class SyncEngine {
         var existingCounts: [SourceID: Int] = [:]
 
         for src in ordered {
-            let tree = try await src.readTree()
+            let fullTree = try await src.readTree()
+            fingerprints[src.id] = fullTree.fingerprint
+            let tree = filter.isDefault ? fullTree : filter.filter(fullTree)
             rawTrees[src.id] = tree
-            fingerprints[src.id] = tree.fingerprint
             existingCounts[src.id] = tree.nodeCount
             let idMap = try store.loadIdentityMap(for: src.id)
             mapped[src.id] = try MappedSource.project(tree, map: idMap, sourceID: src.id)
@@ -175,7 +223,8 @@ public final class SyncEngine {
     public func apply(
         plan: SyncPlan,
         sources: [any BookmarkSource],
-        confirmMassDelete: Bool = false
+        confirmMassDelete: Bool = false,
+        filter: SyncFilter = SyncFilter()
     ) async throws -> SyncOutcome {
         guard !isRunning else { throw SyncError.busy }
         if plan.requiresMassDeleteConfirmation && !confirmMassDelete {
@@ -228,7 +277,8 @@ public final class SyncEngine {
                 }
 
                 // Post-write verification
-                let afterTree = try await src.readTree()
+                let afterFull = try await src.readTree()
+                let afterTree = filter.isDefault ? afterFull : filter.filter(afterFull)
                 let afterMapped = try MappedSource.project(afterTree, map: idMap, sourceID: sid)
                 let diffs = Reconciler.differences(expected: plan.targetTree, actual: afterMapped.tree)
                 if !diffs.isEmpty {
@@ -270,10 +320,11 @@ public final class SyncEngine {
     public func syncNow(
         sources: [any BookmarkSource],
         confirmMassDelete: Bool = false,
-        firstSyncStrategy: FirstSyncStrategy = .safeUnion
+        firstSyncStrategy: FirstSyncStrategy = .safeUnion,
+        filter: SyncFilter = SyncFilter()
     ) async throws -> SyncOutcome {
-        let p = try await plan(sources: sources, firstSyncStrategy: firstSyncStrategy)
-        return try await apply(plan: p, sources: sources, confirmMassDelete: confirmMassDelete)
+        let p = try await plan(sources: sources, firstSyncStrategy: firstSyncStrategy, filter: filter)
+        return try await apply(plan: p, sources: sources, confirmMassDelete: confirmMassDelete, filter: filter)
     }
 
     /// Applies an explicit user-approved tree mutation (e.g. removing chosen duplicates

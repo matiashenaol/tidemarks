@@ -41,6 +41,8 @@ struct L10n {
     func tabTitle(_ tab: AppState.Tab) -> String {
         switch tab {
         case .overview: return s("Overview", "Resumen")
+        case .tabs: return s("Tab Groups", "Pestañas")
+        case .extensions: return s("Extensions", "Extensiones")
         case .duplicates: return s("Duplicates", "Duplicados")
         case .conflicts: return s("Conflicts", "Conflictos")
         case .backups: return s("Backups", "Respaldos")
@@ -347,4 +349,41 @@ struct L10n {
     }
     var mirrorNowLabel: String { s("Mirror from Master Browser", "Copiar desde navegador maestro") }
     var mirrorNowButton: String { s("Preview Mirror", "Previsualizar espejo") }
+
+    // MARK: - v2.0: Quick Search, Tab Groups, Chromium Extensions, Selective Sync, Safari iCloud
+    var quickSearchBtn: String { s("Quick Search (⌘K)", "Buscador rápido (⌘K)") }
+    var quickSearchPlaceholder: String { s("Search bookmarks by title, URL, or folder...", "Buscar marcadores por título, URL o carpeta...") }
+    var noSearchResults: String { s("No Matching Bookmarks", "Sin resultados") }
+    var quickSearchEmptyDesc: String { s("Type to search across your synchronized bookmarks.", "Escribe para buscar en todos tus marcadores sincronizados.") }
+    var closeBtn: String { s("Close", "Cerrar") }
+    func openInBrowser(_ b: String) -> String { s("Open in \(b)", "Abrir en \(b)") }
+
+    var tabsTitle: String { s("Tab Groups & Handoff", "Grupos de pestañas") }
+    var openInLabel: String { s("Target", "Destino") }
+    var noTabsTitle: String { s("No Open Tabs Detected", "Sin pestañas detectadas") }
+    var noTabsDesc: String { s("Open tabs in Safari or a connected Chromium browser (with extension v2.0), then click Refresh.", "Abre pestañas en Safari o un navegador Chromium conectado (con extensión v2.0) y pulsa Actualizar.") }
+    var openTabsSection: String { s("Currently Open Tabs", "Pestañas abiertas ahora") }
+    var savedTabGroupsSection: String { s("Saved Tab Groups", "Grupos de pestañas guardados") }
+    var tabGroupNamePlaceholder: String { s("Group name (e.g. Research)", "Nombre del grupo (ej. Trabajo)") }
+    var saveTabGroupBtn: String { s("Save Group", "Guardar grupo") }
+    func sendAllTabsTo(_ b: String) -> String { s("Send All to \(b)", "Abrir todas en \(b)") }
+    var deleteBtn: String { s("Delete", "Eliminar") }
+
+    var extensionsTitle: String { s("Chromium Extensions", "Extensiones Chromium") }
+    var extensionsSubtitle: String { s("Compare extensions across Chrome, Brave, Edge, Vivaldi, Arc, and Opera and install missing ones in 1 click.", "Compara tus extensiones entre navegadores Chromium e instala las que falten en 1 clic.") }
+    var noExtensionsTitle: String { s("No Extensions Loaded", "Sin extensiones cargadas") }
+    var noExtensionsDesc: String { s("Connect at least one Chromium browser with Tidemarks Bridge v2.0 and click Refresh.", "Conecta al menos un navegador Chromium con Tidemarks Bridge v2.0 y pulsa Actualizar.") }
+    var installedInLabel: String { s("Installed in", "Instalada en") }
+    var syncedLabel: String { s("Synced", "Sincronizada") }
+    func installInBrowser(_ b: String) -> String { s("Install in \(b)", "Instalar en \(b)") }
+
+    var selectiveSyncSection: String { s("Selective Sync", "Sincronización selectiva") }
+    var syncToolbarToggle: String { s("Sync Bookmarks Bar", "Sincronizar Barra de favoritos") }
+    var syncOtherToggle: String { s("Sync Other Bookmarks / Menu", "Sincronizar Otros marcadores / Menú") }
+    var excludedFoldersLabel: String { s("Excluded folder names (comma-separated)", "Carpetas excluidas (separadas por coma)") }
+    var safariICloudKickToggle: String { s("Notify Safari iCloud sync agent after writes", "Notificar al agente de iCloud tras escribir en Safari") }
+    var modulesSection: String { s("Optional Features", "Funciones opcionales") }
+    var enableQuickSearchToggle: String { s("Enable Global Quick Search (⌘K)", "Activar Buscador rápido global (⌘K)") }
+    var enableTabsToggle: String { s("Enable Tab Groups & Handoff", "Activar Grupos de pestañas") }
+    var enableExtensionsToggle: String { s("Enable Chromium Extensions Sync", "Activar Comparador de extensiones Chromium") }
 }

@@ -74,4 +74,42 @@ struct V13FeatureTests {
         #expect(chrome.tree.bookmarkCount == 1)
         #expect(chrome.tree.toolbar.children[0].title == "Clean Only")
     }
+
+    @Test("Selective sync filter skips excluded folders and disabled roots")
+    func selectiveSyncFilter() async throws {
+        let (engine, _, dir) = try makeEnv()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let safari = InMemorySource(id: .safari, toolbar: [
+            .bookmark("s1", "Public", "https://public.example.test"),
+            .folder("sf-priv", "Private", [.bookmark("s2", "Secret", "https://secret.example.test")]),
+        ], other: [
+            .bookmark("s3", "Other Item", "https://other.example.test"),
+        ])
+        let chrome = InMemorySource(id: .chrome, toolbar: [])
+
+        let filter = SyncFilter(syncToolbar: true, syncOther: false, excludedFolders: ["Private"])
+        _ = try await engine.syncNow(sources: [safari, chrome], filter: filter)
+
+        // Chrome should receive ONLY "Public" — NOT "Private" folder and NOT "Other Item"
+        #expect(chrome.tree.bookmarkCount == 1)
+        #expect(chrome.tree.toolbar.children[0].title == "Public")
+        // Safari's excluded folder and other root remain untouched
+        #expect(safari.tree.bookmarkCount == 3)
+    }
+
+    @Test("Global bookmark searcher filters by title, URL, and folder path")
+    func bookmarkSearcherWorks() {
+        var tree = CanonTree()
+        tree.insert("f1", CanonItem(kind: .folder, title: "Design", url: nil, parent: RootKind.toolbar.canonicalID))
+        tree.insert("b1", CanonItem(kind: .bookmark, title: "Apple HIG", url: "https://developer.apple.example.test/design", parent: "f1"))
+        tree.insert("b2", CanonItem(kind: .bookmark, title: "Swift Docs", url: "https://swift.example.test", parent: RootKind.toolbar.canonicalID))
+
+        let r1 = BookmarkSearcher.search(query: "design apple", in: tree)
+        #expect(r1.count == 1)
+        #expect(r1[0].title == "Apple HIG")
+        let r2 = BookmarkSearcher.search(query: "swift.example", in: tree)
+        #expect(r2.count == 1)
+        #expect(r2[0].title == "Swift Docs")
+    }
 }

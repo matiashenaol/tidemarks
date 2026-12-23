@@ -458,10 +458,23 @@ struct SecondaryViews {
                     }
                 }
 
+                Section(app.t.selectiveSyncSection) {
+                    Toggle(app.t.syncToolbarToggle, isOn: $app.syncToolbar)
+                    Toggle(app.t.syncOtherToggle, isOn: $app.syncOther)
+                    TextField(app.t.excludedFoldersLabel, text: $app.excludedFoldersText)
+                }
+
+                Section(app.t.modulesSection) {
+                    Toggle(app.t.enableQuickSearchToggle, isOn: $app.enableQuickSearch)
+                    Toggle(app.t.enableTabsToggle, isOn: $app.enableTabGroups)
+                    Toggle(app.t.enableExtensionsToggle, isOn: $app.enableExtensionsSync)
+                }
+
                 Section(app.t.safariPermsSection) {
                     LabeledContent(app.t.fullDiskAccess) {
                         Button(app.t.openSystemSettings) { app.openFullDiskAccessSettings() }
                     }
+                    Toggle(app.t.safariICloudKickToggle, isOn: $app.notifySafariICloud)
                 }
 
                 Section(app.t.storageSection) {

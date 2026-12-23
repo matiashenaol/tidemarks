@@ -1,5 +1,5 @@
 const HOST_NAME = "app.tidemarks.bridge";
-const EXTENSION_VERSION = "1.2.1";
+const EXTENSION_VERSION = "2.0.0";
 
 let port = null;
 let connected = false;
@@ -167,6 +167,32 @@ async function handleMessage(msg) {
   } else if (msg.type === "applyOps") {
     const created = await applyOps(msg.ops || []);
     if (port) port.postMessage({ id: msg.id, ok: true, created });
+  } else if (msg.type === "getTabs") {
+    const allTabs = await chrome.tabs.query({});
+    const tabs = allTabs
+      .filter((t) => t.url && (t.url.startsWith("http://") || t.url.startsWith("https://")))
+      .map((t) => ({ title: t.title || t.url, url: t.url }));
+    if (port) port.postMessage({ id: msg.id, ok: true, tabs });
+  } else if (msg.type === "openTabs") {
+    const urls = Array.isArray(msg.urls) ? msg.urls : [];
+    for (const url of urls) {
+      if (typeof url === "string" && (url.startsWith("http://") || url.startsWith("https://"))) {
+        await chrome.tabs.create({ url, active: false });
+      }
+    }
+    if (port) port.postMessage({ id: msg.id, ok: true });
+  } else if (msg.type === "getExtensions") {
+    const list = await chrome.management.getAll();
+    const extensions = list
+      .filter((e) => e.type === "extension" && e.id !== chrome.runtime.id)
+      .map((e) => ({
+        id: e.id,
+        name: e.name,
+        version: e.version || "",
+        enabled: !!e.enabled,
+        installType: e.installType || "normal",
+      }));
+    if (port) port.postMessage({ id: msg.id, ok: true, extensions });
   }
 }
 

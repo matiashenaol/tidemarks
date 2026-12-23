@@ -11,6 +11,7 @@ import AppKit
 public final class SafariStore: BookmarkSource {
     public let id: SourceID = .safari
     public let plistURL: URL
+    public var notifyCloudSyncAgent: Bool
     private let runningCheck: () -> Bool
 
     public static func defaultPlistURL() -> URL {
@@ -24,9 +25,11 @@ public final class SafariStore: BookmarkSource {
 
     public init(
         plistURL: URL = SafariStore.defaultPlistURL(),
+        notifyCloudSyncAgent: Bool = true,
         isRunning: @escaping () -> Bool = SafariStore.isSafariRunning
     ) {
         self.plistURL = plistURL
+        self.notifyCloudSyncAgent = notifyCloudSyncAgent
         self.runningCheck = isRunning
     }
 
@@ -153,7 +156,22 @@ public final class SafariStore: BookmarkSource {
             throw SyncError.writeFailed(.safari, "Validation of serialized Safari plist failed.")
         }
         try atomicWrite(data: outData, to: plistURL)
+        if notifyCloudSyncAgent && plistURL == SafariStore.defaultPlistURL() {
+            kickSafariCloudSyncAgent()
+        }
         return createdMap
+    }
+
+    /// Gently restarts macOS's `SafariBookmarksSyncAgent` so launchd relaunches it
+    /// and re-scans `Bookmarks.plist` for newly added nodes to push to iCloud.
+    public func kickSafariCloudSyncAgent() {
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: "/usr/bin/killall")
+        proc.arguments = ["SafariBookmarksSyncAgent"]
+        proc.standardOutput = Pipe()
+        proc.standardError = Pipe()
+        try? proc.run()
+        proc.waitUntilExit()
     }
 
     // MARK: - Plist Helpers

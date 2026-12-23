@@ -9,6 +9,8 @@ import TidemarksCore
 final class AppState: ObservableObject {
     enum Tab: String, CaseIterable, Identifiable {
         case overview = "Overview"
+        case tabs = "Tab Groups"
+        case extensions = "Extensions"
         case duplicates = "Duplicates"
         case conflicts = "Conflicts"
         case backups = "Backups"
@@ -19,6 +21,8 @@ final class AppState: ObservableObject {
         var icon: String {
             switch self {
             case .overview: return "arrow.triangle.2.circlepath"
+            case .tabs: return "square.stack"
+            case .extensions: return "puzzlepiece.extension"
             case .duplicates: return "doc.on.doc"
             case .conflicts: return "exclamationmark.triangle"
             case .backups: return "clock.arrow.circlepath"
@@ -46,8 +50,38 @@ final class AppState: ObservableObject {
     @Published var conflicts: [SyncConflict] = []
     @Published var backups: [BackupRecord] = []
     @Published var duplicateGroups: [DuplicateGroup] = []
+    @Published var openTabs: [BrowserTab] = []
+    @Published var savedTabGroups: [SavedTabGroup] = []
+    @Published var chromiumExtensions: [ChromiumExtensionInfo] = []
+    @Published var showQuickSearch = false
     @Published var firstSyncStrategy: FirstSyncStrategy = .safeUnion
     @Published var hasCompletedFirstSync = false
+
+    // v2.0 User-configurable feature toggles
+    @Published var enableQuickSearch = true {
+        didSet { try? store.setKV("enable_quick_search", enableQuickSearch ? "1" : "0") }
+    }
+    @Published var enableTabGroups = true {
+        didSet { try? store.setKV("enable_tab_groups", enableTabGroups ? "1" : "0") }
+    }
+    @Published var enableExtensionsSync = true {
+        didSet { try? store.setKV("enable_extensions_sync", enableExtensionsSync ? "1" : "0") }
+    }
+    @Published var syncToolbar = true {
+        didSet { try? store.setKV("sync_toolbar", syncToolbar ? "1" : "0") }
+    }
+    @Published var syncOther = true {
+        didSet { try? store.setKV("sync_other", syncOther ? "1" : "0") }
+    }
+    @Published var excludedFoldersText = "" {
+        didSet { try? store.setKV("excluded_folders", excludedFoldersText) }
+    }
+    @Published var notifySafariICloud = true {
+        didSet {
+            safariSource.notifyCloudSyncAgent = notifySafariICloud
+            try? store.setKV("notify_safari_icloud", notifySafariICloud ? "1" : "0")
+        }
+    }
     @Published var showOnboarding = false
     @Published var nativeBridgeInstalled = false
     @Published var autoSyncEnabled = false {
@@ -152,6 +186,16 @@ final class AppState: ObservableObject {
         if let savedUpdateCheck = try? store.getKV("auto_check_updates") {
             self.autoCheckUpdates = (savedUpdateCheck == "1")
         }
+        if let v = try? store.getKV("enable_quick_search") { self.enableQuickSearch = (v == "1") }
+        if let v = try? store.getKV("enable_tab_groups") { self.enableTabGroups = (v == "1") }
+        if let v = try? store.getKV("enable_extensions_sync") { self.enableExtensionsSync = (v == "1") }
+        if let v = try? store.getKV("sync_toolbar") { self.syncToolbar = (v == "1") }
+        if let v = try? store.getKV("sync_other") { self.syncOther = (v == "1") }
+        if let v = try? store.getKV("excluded_folders") { self.excludedFoldersText = v }
+        if let v = try? store.getKV("notify_safari_icloud") {
+            self.notifySafariICloud = (v == "1")
+            self.safariSource.notifyCloudSyncAgent = self.notifySafariICloud
+        }
         if let savedMenuBar = try? store.getKV("keep_in_menu_bar") {
             self.keepInMenuBar = (savedMenuBar == "1")
         } else {
@@ -193,6 +237,22 @@ final class AppState: ObservableObject {
         conflicts.filter { $0.severity == .unresolved }.count
     }
 
+    var currentSyncFilter: SyncFilter {
+        let excluded = excludedFoldersText
+            .split(separator: ",")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        return SyncFilter(syncToolbar: syncToolbar, syncOther: syncOther, excludedFolders: excluded)
+    }
+
+    var visibleTabs: [Tab] {
+        Tab.allCases.filter { tab in
+            if tab == .tabs && !enableTabGroups { return false }
+            if tab == .extensions && !enableExtensionsSync { return false }
+            return true
+        }
+    }
+
     func reloadStoredData() {
         history = (try? store.loadHistory(limit: 50)) ?? []
         conflicts = (try? store.loadConflicts(includeResolved: true)) ?? []
@@ -200,6 +260,72 @@ final class AppState: ObservableObject {
         let base = try? store.loadBaseTree()
         hasCompletedFirstSync = (base != nil)
         duplicateGroups = base.map { DuplicateScanner.scan(tree: $0) } ?? []
+        if let rawGroups = try? store.getKV("saved_tab_groups"), let data = rawGroups.data(using: .utf8) {
+            let dec = JSONDecoder()
+            dec.dateDecodingStrategy = .iso8601
+            savedTabGroups = (try? dec.decode([SavedTabGroup].self, from: data)) ?? []
+        }
+    }
+
+    func searchBookmarks(query: String) -> [BookmarkSearchResult] {
+        guard let base = try? store.loadBaseTree() else { return [] }
+        return BookmarkSearcher.search(query: query, in: base)
+    }
+
+    func refreshOpenTabs() async {
+        var collected: [BrowserTab] = BrowserLauncher.readSafariOpenTabs()
+        for src in readySources where src.id != .safari {
+            if let tabs = try? await bridgeServer.getTabs(source: src.id) {
+                collected.append(contentsOf: tabs)
+            }
+        }
+        self.openTabs = collected
+    }
+
+    func saveCurrentTabsAsGroup(name: String) {
+        guard !openTabs.isEmpty else { return }
+        let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let group = SavedTabGroup(
+            name: cleanName.isEmpty ? "Session \(Date().formatted(date: .abbreviated, time: .shortened))" : cleanName,
+            tabs: openTabs
+        )
+        savedTabGroups.insert(group, at: 0)
+        persistTabGroups()
+    }
+
+    func deleteTabGroup(id: String) {
+        savedTabGroups.removeAll { $0.id == id }
+        persistTabGroups()
+    }
+
+    private func persistTabGroups() {
+        let enc = JSONEncoder()
+        enc.dateEncodingStrategy = .iso8601
+        if let data = try? enc.encode(savedTabGroups) {
+            try? store.setKV("saved_tab_groups", String(decoding: data, as: UTF8.self))
+        }
+    }
+
+    func openTabs(_ tabs: [BrowserTab], in browser: SourceID) async {
+        let urls = tabs.compactMap { URL(string: $0.url) }
+        guard !urls.isEmpty else { return }
+        if browser != .safari && bridgeServer.clientInfo(for: browser) != nil {
+            do {
+                try await bridgeServer.openTabs(source: browser, urls: urls.map(\.absoluteString))
+                return
+            } catch {}
+        }
+        BrowserLauncher.open(urls: urls, in: browser)
+    }
+
+    func refreshChromiumExtensions() async {
+        var collected: [ChromiumExtensionInfo] = []
+        for src in readySources where src.id != .safari {
+            if let exts = try? await bridgeServer.getExtensions(source: src.id) {
+                collected.append(contentsOf: exts)
+            }
+        }
+        self.chromiumExtensions = collected
     }
 
     func refreshStatus() async {
@@ -253,7 +379,7 @@ final class AppState: ObservableObject {
         }
 
         do {
-            let plan = try await engine.plan(sources: ready, firstSyncStrategy: firstSyncStrategy)
+            let plan = try await engine.plan(sources: ready, firstSyncStrategy: firstSyncStrategy, filter: currentSyncFilter)
             self.currentPlan = plan
             if !plan.hasChanges && plan.conflicts.isEmpty {
                 statusBanner = (false, t.alreadyInSync)
@@ -271,7 +397,7 @@ final class AppState: ObservableObject {
 
         let sourcesForPlan = allSources.filter { plan.sources.contains($0.id) }
         do {
-            let outcome = try await engine.apply(plan: plan, sources: sourcesForPlan, confirmMassDelete: confirmMassDelete)
+            let outcome = try await engine.apply(plan: plan, sources: sourcesForPlan, confirmMassDelete: confirmMassDelete, filter: currentSyncFilter)
             self.currentPlan = nil
             reloadStoredData()
             await refreshStatus()
@@ -326,7 +452,7 @@ final class AppState: ObservableObject {
         defer { isBusy = false }
 
         do {
-            let plan = try await engine.plan(sources: ready)
+            let plan = try await engine.plan(sources: ready, filter: currentSyncFilter)
             guard plan.hasChanges || !plan.conflicts.isEmpty else { return }
 
             if plan.requiresMassDeleteConfirmation {
@@ -336,7 +462,7 @@ final class AppState: ObservableObject {
                 return
             }
 
-            let outcome = try await engine.apply(plan: plan, sources: ready, confirmMassDelete: false)
+            let outcome = try await engine.apply(plan: plan, sources: ready, confirmMassDelete: false, filter: currentSyncFilter)
             reloadStoredData()
             await refreshStatus()
             let ops = outcome.historyEntry.totalOperations

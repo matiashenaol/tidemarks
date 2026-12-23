@@ -2,13 +2,15 @@
   "manifest_version": 3,
   "default_locale": "en",
   "name": "__MSG_extName__",
-  "version": "1.2.1",
+  "version": "2.0.0",
   "description": "__MSG_extDesc__",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAla30bF5r/7zmJ6U+86uy5ahnDX0Ap6gdXHQg2h+RPoHmSqpdRT84CSVaagWRswcYp5gXpNYupw64tvHsP16/fi2WmrLHjBiQQGjl8UsfEsFSOkani9OPQ/ORHWEyMfz6WKH1h00473xyADhhB1wN2OTFKqFsU3lzEe80GFQIiRpZF/U0Ls9rpuHvFu+TO827eBujfPtrHQtsgDmAVHIVRFYCeBaQEAEPstTvb9dkf8stMEtuqoshHfzZ1llMHF0AUcafUCHFtwAcCWiybzAkIsUopIDCsF0doUixDhWKQ+GqX4qoVKgEyNUz5i77h7ZOj9gnuUtClZyTRBxklyMQGQIDAQAB",
   "permissions": [
     "bookmarks",
     "nativeMessaging",
-    "alarms"
+    "alarms",
+    "tabs",
+    "management"
   ],
   "background": {
     "service_worker": "background.js"

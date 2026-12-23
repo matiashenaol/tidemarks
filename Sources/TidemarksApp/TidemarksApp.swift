@@ -16,8 +16,22 @@ struct TidemarksApp: App {
                     OnboardingView()
                         .environmentObject(appState)
                 }
+                .sheet(isPresented: $appState.showQuickSearch) {
+                    QuickSearchSheet()
+                        .environmentObject(appState)
+                }
         }
         .windowResizability(.contentMinSize)
+        .commands {
+            CommandGroup(after: .textEditing) {
+                if appState.enableQuickSearch {
+                    Button(appState.t.quickSearchBtn) {
+                        appState.showQuickSearch = true
+                    }
+                    .keyboardShortcut("k", modifiers: .command)
+                }
+            }
+        }
 
         MenuBarExtra("Tidemarks", systemImage: "bookmark.circle.fill", isInserted: $showMenuBarIcon) {
             MenuBarMenuView()
@@ -40,6 +54,14 @@ struct MenuBarMenuView: View {
             NSApp.setActivationPolicy(.regular)
             openWindow(id: "main")
             NSApp.activate(ignoringOtherApps: true)
+        }
+        if app.enableQuickSearch {
+            Button(app.t.quickSearchBtn) {
+                NSApp.setActivationPolicy(.regular)
+                openWindow(id: "main")
+                NSApp.activate(ignoringOtherApps: true)
+                app.showQuickSearch = true
+            }
         }
         Button(app.t.syncNow) {
             Task {
@@ -101,7 +123,7 @@ struct ContentView: View {
 
     var body: some View {
         NavigationSplitView {
-            List(AppState.Tab.allCases, selection: $app.selectedTab) { tab in
+            List(app.visibleTabs, selection: $app.selectedTab) { tab in
                 HStack {
                     Label(app.t.tabTitle(tab), systemImage: tab.icon)
                     Spacer()
@@ -119,6 +141,18 @@ struct ContentView: View {
             .navigationSplitViewColumnWidth(min: 170, ideal: 190, max: 220)
             .safeAreaInset(edge: .bottom) {
                 VStack(alignment: .leading, spacing: 6) {
+                    if app.enableQuickSearch {
+                        Button {
+                            app.showQuickSearch = true
+                        } label: {
+                            Label(app.t.quickSearchBtn, systemImage: "magnifyingglass")
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .buttonStyle(.borderless)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    }
+
                     Button {
                         app.openSupportPage()
                     } label: {
@@ -145,6 +179,10 @@ struct ContentView: View {
             switch app.selectedTab {
             case .overview:
                 DashboardView()
+            case .tabs:
+                TabsHandoffView()
+            case .extensions:
+                ExtensionsSyncView()
             case .duplicates:
                 SecondaryViews.DuplicatesView()
             case .conflicts:
