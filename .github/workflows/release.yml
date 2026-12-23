@@ -66,11 +66,26 @@ jobs:
           ARCH=arm64 ./scripts/create_dmg.sh
           ./scripts/package_extension.sh
 
+      - name: Remove orphaned releases for deleted tags
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git fetch --tags --prune-tags
+          CURRENT_TAG="${GITHUB_REF_NAME}"
+          for TAG in $(gh release list --limit 50 --json tagName -q '.[].tagName'); do
+            if [[ "$TAG" != "$CURRENT_TAG" ]] && ! git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+              echo "Deleting orphaned release: $TAG"
+              gh release delete "$TAG" --yes || true
+            fi
+          done
+
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
+          make_latest: true
           files: |
             release/Tidemarks-*.dmg
             release/tidemarks-chrome-store-*.zip
