@@ -79,6 +79,20 @@ struct L10n {
     }
 
     var notDetectedDetail: String { s("Not detected on this Mac.", "No detectado en este Mac.") }
+    var safariReadyDetail: String { s("iCloud Ready · Safari closed", "Listo para iCloud · Safari cerrado") }
+    var activeProfileDetail: String { s("Active Profile", "Perfil activo") }
+    var permissionRequiredDetail: String {
+        s("Grant Full Disk Access to Tidemarks in System Settings → Privacy & Security → Full Disk Access.",
+          "Otorga Acceso total al disco a Tidemarks en Ajustes del Sistema → Privacidad y seguridad.")
+    }
+    var browserMustCloseDetail: String {
+        s("Quit Safari before syncing so iCloud and Safari do not overwrite changes.",
+          "Cierra Safari antes de sincronizar para que iCloud no sobrescriba los cambios.")
+    }
+    func extensionNotConnectedDetail(_ browser: String) -> String {
+        s("Open \(browser) with the Tidemarks Bridge extension installed.",
+          "Abre \(browser) con la extensión Tidemarks Bridge instalada.")
+    }
     var openSystemSettings: String { s("Open System Settings", "Abrir Ajustes del Sistema") }
     var setupExtension: String { s("Setup Extension", "Configurar extensión") }
 

@@ -413,7 +413,12 @@ struct BrowserCardView: View {
                 Text(app.t.bookmarksCount(count))
                     .font(.subheadline.weight(.medium))
                 if let detail {
-                    Text(detail)
+                    let localizedDetail: String = {
+                        if source == .safari { return app.t.safariReadyDetail }
+                        if detail == "Active Profile" { return app.t.activeProfileDetail }
+                        return detail
+                    }()
+                    Text(localizedDetail)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -424,9 +429,9 @@ struct BrowserCardView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
-        case let .permissionRequired(msg):
+        case .permissionRequired:
             VStack(alignment: .leading, spacing: 6) {
-                Text(msg)
+                Text(app.t.permissionRequiredDetail)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
@@ -437,9 +442,9 @@ struct BrowserCardView: View {
                 .font(.caption)
             }
 
-        case let .browserMustClose(msg):
+        case .browserMustClose:
             VStack(alignment: .leading, spacing: 6) {
-                Text(msg)
+                Text(app.t.browserMustCloseDetail)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
@@ -453,9 +458,9 @@ struct BrowserCardView: View {
                 }
             }
 
-        case let .extensionNotConnected(msg):
+        case .extensionNotConnected:
             VStack(alignment: .leading, spacing: 6) {
-                Text(msg)
+                Text(app.t.extensionNotConnectedDetail(source.displayName))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)

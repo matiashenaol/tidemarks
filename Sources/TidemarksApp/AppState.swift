@@ -530,9 +530,6 @@ final class AppState: ObservableObject {
                 guard let self else { return }
                 await self.refreshStatus()
                 await self.runAutoSyncTick()
-                if self.notifySafariICloud && !SafariStore.isSafariRunning() {
-                    _ = try? self.safariSource.enqueuePendingICloudUploadsIfNeeded()
-                }
             }
         }
 

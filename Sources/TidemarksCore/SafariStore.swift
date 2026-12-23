@@ -235,46 +235,16 @@ public final class SafariStore: BookmarkSource {
             rootDict["Sync"] = syncDict
             try writeValidatedPlist(rootDict)
         }
-        if (addedCount > 0 || !cloudChanges.isEmpty) && notifyCloudSyncAgent && plistURL == SafariStore.defaultPlistURL() {
-            notifySafariCloudSyncAgent()
-        }
         return addedCount
     }
 
-    /// Wakes `SafariBookmarksSyncAgent` so queued `Sync.Changes` upload immediately to CloudKit (iPhone/iPad).
-    /// Because macOS gates `com.apple.SafariBookmarksSyncAgent` behind Apple's private entitlement
-    /// (`com.apple.private.safari.can-use-bookmarks-sync-agent`), third-party apps cannot invoke XPC directly;
-    /// launching `Safari.app` hidden (`open -g -j -a Safari`) for ~3 seconds lets Safari itself hand the queued
-    /// `Sync.Changes` to `SafariBookmarksSyncAgent` with full Apple entitlements without stealing focus.
+    /// Note: macOS gates `com.apple.SafariBookmarksSyncAgent` XPC calls (`userDidUpdateBookmarkDatabase`)
+    /// behind Apple's private entitlement `com.apple.private.safari.can-use-bookmarks-sync-agent`.
+    /// Third-party apps cannot invoke it directly, and opening/closing Safari programmatically causes
+    /// jarring UI behavior without triggering a save. Keeping `Sync.Changes` properly populated in
+    /// `Bookmarks.plist` ensures `SafariBookmarksSyncAgent` picks up all queued deltas on its next sync.
     public func notifySafariCloudSyncAgent() {
-        guard !reopenHandledByCaller else { return }
-        DispatchQueue.global(qos: .utility).async {
-            let wasRunning = SafariStore.isSafariRunning()
-            guard !wasRunning else { return }
-
-            let openProc = Process()
-            openProc.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-            openProc.arguments = ["-g", "-j", "-b", SourceID.safari.bundleIdentifier]
-            openProc.standardOutput = Pipe()
-            openProc.standardError = Pipe()
-            do {
-                try openProc.run()
-                openProc.waitUntilExit()
-            } catch {
-                return
-            }
-
-            // Give Safari ~3s in background to read Sync.Changes and trigger SafariBookmarksSyncAgent over XPC
-            Thread.sleep(forTimeInterval: 3.0)
-
-            DispatchQueue.main.async {
-                let apps = NSRunningApplication.runningApplications(withBundleIdentifier: SourceID.safari.bundleIdentifier)
-                // Only auto-close if Safari is still hidden (user didn't actively click it)
-                for app in apps where app.isHidden || !app.isActive {
-                    app.terminate()
-                }
-            }
-        }
+        // Intentionally non-intrusive: Sync.Changes are already persisted in Bookmarks.plist.
     }
 
     // MARK: - Plist & iCloud Change Helpers
