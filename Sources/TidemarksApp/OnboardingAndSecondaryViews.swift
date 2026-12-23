@@ -410,6 +410,7 @@ struct SecondaryViews {
         @EnvironmentObject var app: AppState
         @AppStorage("show_menu_bar_icon") private var showMenuBarIcon = true
         @State private var confirmReset = false
+        @State private var selectedMaster: SourceID = .safari
 
         var body: some View {
             Form {
@@ -474,6 +475,21 @@ struct SecondaryViews {
                     }
                     LabeledContent(app.t.onboardingLabel) {
                         Button(app.t.openSetupGuide) { app.showOnboarding = true }
+                    }
+                    LabeledContent(app.t.mirrorNowLabel) {
+                        HStack(spacing: 8) {
+                            Picker("", selection: $selectedMaster) {
+                                ForEach(app.visibleSources, id: \.self) { src in
+                                    Text(src.displayName).tag(src)
+                                }
+                            }
+                            .labelsHidden()
+                            .frame(width: 110)
+                            Button(app.t.mirrorNowButton) {
+                                Task { await app.mirrorFromMaster(selectedMaster) }
+                            }
+                            .disabled(app.isBusy || app.readySources.count < 2)
+                        }
                     }
                     LabeledContent(app.t.syncStateLabel) {
                         Button(app.t.resetSyncState, role: .destructive) { confirmReset = true }

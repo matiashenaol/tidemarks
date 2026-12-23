@@ -90,6 +90,9 @@ final class AppState: ObservableObject {
     let safariSource: SafariStore
     let chromeSource: ChromiumBridgeSource
     let braveSource: ChromiumBridgeSource
+    let edgeSource: ChromiumBridgeSource
+    let vivaldiSource: ChromiumBridgeSource
+    let arcSource: ChromiumBridgeSource
 
     init() {
         do {
@@ -103,6 +106,9 @@ final class AppState: ObservableObject {
         self.safariSource = SafariStore()
         self.chromeSource = ChromiumBridgeSource(id: .chrome, bridge: bridgeServer)
         self.braveSource = ChromiumBridgeSource(id: .brave, bridge: bridgeServer)
+        self.edgeSource = ChromiumBridgeSource(id: .edge, bridge: bridgeServer)
+        self.vivaldiSource = ChromiumBridgeSource(id: .vivaldi, bridge: bridgeServer)
+        self.arcSource = ChromiumBridgeSource(id: .arc, bridge: bridgeServer)
 
         bridgeServer.onConnectionChange = { [weak self] in
             Task { @MainActor in
@@ -163,7 +169,16 @@ final class AppState: ObservableObject {
     var t: L10n { L10n(language) }
 
     var allSources: [any BookmarkSource] {
-        [safariSource, chromeSource, braveSource]
+        [safariSource, chromeSource, braveSource, edgeSource, vivaldiSource, arcSource]
+    }
+
+    /// Core browsers (Safari, Chrome, Brave) are ALWAYS visible; Edge, Vivaldi, and Arc appear automatically when installed.
+    var visibleSources: [SourceID] {
+        SourceID.allCases.filter { sid in
+            if sid.isCoreBrowser { return true }
+            if let avail = availability[sid], avail != .notInstalled { return true }
+            return false
+        }
     }
 
     var readySources: [any BookmarkSource] {
@@ -186,17 +201,37 @@ final class AppState: ObservableObject {
     func refreshStatus() async {
         nativeBridgeInstalled = NativeMessagingInstaller.isInstalled(for: .chrome) || NativeMessagingInstaller.isInstalled(for: .brave)
 
-        let safari = safariSource
-        let chrome = chromeSource
-        let brave = braveSource
-
+        let sources = allSources
         await withTaskGroup(of: (SourceID, BrowserAvailability).self) { group in
-            group.addTask { (.safari, await safari.checkAvailability()) }
-            group.addTask { (.chrome, await chrome.checkAvailability()) }
-            group.addTask { (.brave, await brave.checkAvailability()) }
+            for src in sources {
+                group.addTask { (src.id, await src.checkAvailability()) }
+            }
             for await (sid, avail) in group {
                 self.availability[sid] = avail
             }
+        }
+    }
+
+    /// On-demand mirror: makes all other ready browsers match `master` (backs up every browser first).
+    func mirrorFromMaster(_ master: SourceID) async {
+        guard !isBusy else { return }
+        await refreshStatus()
+        let ready = readySources
+        guard ready.count >= 2, ready.contains(where: { $0.id == master }) else {
+            statusBanner = (true, t.needTwoBrowsers)
+            return
+        }
+        isBusy = true
+        statusBanner = nil
+        defer { isBusy = false }
+
+        do {
+            try store.resetSyncState()
+            let plan = try await engine.plan(sources: ready, firstSyncStrategy: .master(master))
+            self.currentPlan = plan
+            self.selectedTab = .overview
+        } catch {
+            statusBanner = (true, error.localizedDescription)
         }
     }
 

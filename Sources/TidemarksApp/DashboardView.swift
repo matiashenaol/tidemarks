@@ -131,8 +131,8 @@ struct DashboardView: View {
                 .disabled(app.isBusy)
             }
 
-            HStack(spacing: 14) {
-                ForEach(SourceID.allCases, id: \.self) { source in
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), spacing: 14)], spacing: 14) {
+                ForEach(app.visibleSources, id: \.self) { source in
                     BrowserCardView(
                         source: source,
                         availability: app.availability[source] ?? .notInstalled
@@ -344,6 +344,9 @@ struct BrowserCardView: View {
         case .safari: return "safari"
         case .chrome: return "globe"
         case .brave: return "shield.lefthalf.filled"
+        case .edge: return "wave.3.right.circle"
+        case .vivaldi: return "v.circle"
+        case .arc: return "sparkles"
         }
     }
 

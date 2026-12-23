@@ -16,6 +16,12 @@ public enum NativeMessagingInstaller {
             return home.appendingPathComponent("Library/Application Support/Google/Chrome/NativeMessagingHosts/\(hostName).json")
         case .brave:
             return home.appendingPathComponent("Library/Application Support/BraveSoftware/Brave-Browser/NativeMessagingHosts/\(hostName).json")
+        case .edge:
+            return home.appendingPathComponent("Library/Application Support/Microsoft Edge/NativeMessagingHosts/\(hostName).json")
+        case .vivaldi:
+            return home.appendingPathComponent("Library/Application Support/Vivaldi/NativeMessagingHosts/\(hostName).json")
+        case .arc:
+            return home.appendingPathComponent("Library/Application Support/Arc/User Data/NativeMessagingHosts/\(hostName).json")
         case .safari:
             return nil
         }
@@ -40,10 +46,14 @@ public enum NativeMessagingInstaller {
         ]
         let data = try JSONSerialization.data(withJSONObject: manifest, options: [.prettyPrinted, .sortedKeys])
 
-        for source in [SourceID.chrome, SourceID.brave] {
+        for source in [SourceID.chrome, .brave, .edge, .vivaldi, .arc] {
             guard let url = manifestURL(for: source) else { continue }
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try data.write(to: url, options: .atomic)
+            // Always register Chrome & Brave; register optional browsers if their support dir or app exists
+            let appSupportDir = url.deletingLastPathComponent().deletingLastPathComponent()
+            if source == .chrome || source == .brave || FileManager.default.fileExists(atPath: appSupportDir.path) {
+                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try data.write(to: url, options: .atomic)
+            }
         }
     }
 

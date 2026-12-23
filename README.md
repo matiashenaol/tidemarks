@@ -18,7 +18,7 @@
 
 <p align="center">
   <a href="https://github.com/matiashenaol/tidemarks/releases/latest">
-    <img src="https://img.shields.io/badge/Download-v1.3.3_macOS-1E6FA8?style=for-the-badge&logo=apple&logoColor=white" alt="Download v1.3.3">
+    <img src="https://img.shields.io/badge/Download-v1.4.0_macOS-1E6FA8?style=for-the-badge&logo=apple&logoColor=white" alt="Download v1.4.0">
   </a>
   <a href="https://buy.polar.sh/polar_cl_maLxVPh5NOD1UNKFMwbmtbJoItJv12dW4c7rG12hxRp">
     <img src="https://img.shields.io/badge/Support_Tidemarks-Polar.sh-EC4899?style=for-the-badge&logo=heart&logoColor=white" alt="Support Tidemarks on Polar">
@@ -30,7 +30,7 @@
 
 ## Overview
 
-**Tidemarks** is a native macOS desktop application written in Swift and SwiftUI that bridges your local bookmark libraries across **Safari**, **Google Chrome**, and **Brave**.
+**Tidemarks** is a native macOS desktop application written in Swift and SwiftUI that bridges your local bookmark libraries across **Safari**, **Google Chrome**, **Brave**, **Microsoft Edge**, **Vivaldi**, and **Arc**.
 
 Instead of replacing your browser's native bookmarks with a third-party cloud service, Tidemarks runs entirely on your Mac, compares bookmark trees incrementally, and applies only the minimal changes needed — letting iCloud Sync, Google Sync, and Brave Sync continue working normally.
 

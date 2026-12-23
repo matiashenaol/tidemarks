@@ -345,4 +345,6 @@ struct L10n {
     func strategyMaster(_ browser: String) -> String {
         s("Mirror \(browser) to others", "Usar \(browser) como maestro")
     }
+    var mirrorNowLabel: String { s("Mirror from Master Browser", "Copiar desde navegador maestro") }
+    var mirrorNowButton: String { s("Preview Mirror", "Previsualizar espejo") }
 }

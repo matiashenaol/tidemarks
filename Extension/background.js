@@ -1,5 +1,5 @@
 const HOST_NAME = "app.tidemarks.bridge";
-const EXTENSION_VERSION = "1.1.0";
+const EXTENSION_VERSION = "1.2.0";
 
 let port = null;
 let connected = false;
@@ -13,6 +13,10 @@ async function detectBrowser() {
       return "brave";
     }
   } catch (_) {}
+  const ua = (navigator.userAgent || "").toLowerCase();
+  if (ua.includes("edg/")) return "edge";
+  if (ua.includes("vivaldi/")) return "vivaldi";
+  if (ua.includes("arc/")) return "arc";
   return "chrome";
 }
 

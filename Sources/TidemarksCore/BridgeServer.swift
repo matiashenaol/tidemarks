@@ -238,7 +238,7 @@ public final class BridgeServer: @unchecked Sendable {
 
             if type == "hello" {
                 let browserName = (obj["browser"] as? String ?? "chrome").lowercased()
-                let source: SourceID = (browserName == "brave") ? .brave : .chrome
+                let source: SourceID = SourceID(rawValue: browserName) ?? .chrome
                 let profile = (obj["profile"] as? String) ?? "Active Profile"
                 let version = (obj["extensionVersion"] as? String) ?? "1.0.0"
                 let session = ClientSession(
@@ -307,7 +307,13 @@ public final class ChromiumBridgeSource: BookmarkSource {
     public init(id: SourceID, bridge: BridgeServer) {
         self.id = id
         self.bridge = bridge
-        self.appPath = (id == .brave) ? "/Applications/Brave Browser.app" : "/Applications/Google Chrome.app"
+        switch id {
+        case .brave: self.appPath = "/Applications/Brave Browser.app"
+        case .edge: self.appPath = "/Applications/Microsoft Edge.app"
+        case .vivaldi: self.appPath = "/Applications/Vivaldi.app"
+        case .arc: self.appPath = "/Applications/Arc.app"
+        default: self.appPath = "/Applications/Google Chrome.app"
+        }
     }
 
     public func isBrowserInstalled() -> Bool {

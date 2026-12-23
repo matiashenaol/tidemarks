@@ -2,13 +2,16 @@ import Foundation
 
 /// A browser Tidemarks can synchronize.
 public enum SourceID: String, Codable, CaseIterable, Sendable, Comparable {
-    case safari, chrome, brave
+    case safari, chrome, brave, edge, vivaldi, arc
 
     public var displayName: String {
         switch self {
         case .safari: return "Safari"
         case .chrome: return "Chrome"
         case .brave: return "Brave"
+        case .edge: return "Edge"
+        case .vivaldi: return "Vivaldi"
+        case .arc: return "Arc"
         }
     }
 
@@ -17,7 +20,15 @@ public enum SourceID: String, Codable, CaseIterable, Sendable, Comparable {
         case .safari: return "com.apple.Safari"
         case .chrome: return "com.google.Chrome"
         case .brave: return "com.brave.Browser"
+        case .edge: return "com.microsoft.edgemac"
+        case .vivaldi: return "com.vivaldi.Vivaldi"
+        case .arc: return "company.thebrowser.Browser"
         }
+    }
+
+    /// Core browsers always shown in the UI (even when not installed).
+    public var isCoreBrowser: Bool {
+        self == .safari || self == .chrome || self == .brave
     }
 
     /// Fixed processing order. Used wherever the engine needs a deterministic tie-break.
@@ -26,6 +37,9 @@ public enum SourceID: String, Codable, CaseIterable, Sendable, Comparable {
         case .safari: return 0
         case .chrome: return 1
         case .brave: return 2
+        case .edge: return 3
+        case .vivaldi: return 4
+        case .arc: return 5
         }
     }
 
