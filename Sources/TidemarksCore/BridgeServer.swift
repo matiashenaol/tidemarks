@@ -312,6 +312,8 @@ public final class ChromiumBridgeSource: BookmarkSource {
         case .edge: self.appPath = "/Applications/Microsoft Edge.app"
         case .vivaldi: self.appPath = "/Applications/Vivaldi.app"
         case .arc: self.appPath = "/Applications/Arc.app"
+        case .opera: self.appPath = "/Applications/Opera.app"
+        case .operaGX: self.appPath = "/Applications/Opera GX.app"
         default: self.appPath = "/Applications/Google Chrome.app"
         }
     }

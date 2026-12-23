@@ -1,5 +1,5 @@
 const HOST_NAME = "app.tidemarks.bridge";
-const EXTENSION_VERSION = "1.2.0";
+const EXTENSION_VERSION = "1.2.1";
 
 let port = null;
 let connected = false;
@@ -17,6 +17,7 @@ async function detectBrowser() {
   if (ua.includes("edg/")) return "edge";
   if (ua.includes("vivaldi/")) return "vivaldi";
   if (ua.includes("arc/")) return "arc";
+  if (ua.includes("opr/")) return "opera";
   return "chrome";
 }
 

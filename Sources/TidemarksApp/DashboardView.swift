@@ -347,6 +347,7 @@ struct BrowserCardView: View {
         case .edge: return "wave.3.right.circle"
         case .vivaldi: return "v.circle"
         case .arc: return "sparkles"
+        case .opera, .operaGX: return "o.circle"
         }
     }
 

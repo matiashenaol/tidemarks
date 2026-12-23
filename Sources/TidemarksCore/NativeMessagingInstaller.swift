@@ -22,6 +22,10 @@ public enum NativeMessagingInstaller {
             return home.appendingPathComponent("Library/Application Support/Vivaldi/NativeMessagingHosts/\(hostName).json")
         case .arc:
             return home.appendingPathComponent("Library/Application Support/Arc/User Data/NativeMessagingHosts/\(hostName).json")
+        case .opera:
+            return home.appendingPathComponent("Library/Application Support/com.operasoftware.Opera/NativeMessagingHosts/\(hostName).json")
+        case .operaGX:
+            return home.appendingPathComponent("Library/Application Support/com.operasoftware.OperaGX/NativeMessagingHosts/\(hostName).json")
         case .safari:
             return nil
         }
@@ -46,7 +50,7 @@ public enum NativeMessagingInstaller {
         ]
         let data = try JSONSerialization.data(withJSONObject: manifest, options: [.prettyPrinted, .sortedKeys])
 
-        for source in [SourceID.chrome, .brave, .edge, .vivaldi, .arc] {
+        for source in [SourceID.chrome, .brave, .edge, .vivaldi, .arc, .opera, .operaGX] {
             guard let url = manifestURL(for: source) else { continue }
             // Always register Chrome & Brave; register optional browsers if their support dir or app exists
             let appSupportDir = url.deletingLastPathComponent().deletingLastPathComponent()

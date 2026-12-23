@@ -93,6 +93,8 @@ final class AppState: ObservableObject {
     let edgeSource: ChromiumBridgeSource
     let vivaldiSource: ChromiumBridgeSource
     let arcSource: ChromiumBridgeSource
+    let operaSource: ChromiumBridgeSource
+    let operaGXSource: ChromiumBridgeSource
 
     init() {
         do {
@@ -109,6 +111,8 @@ final class AppState: ObservableObject {
         self.edgeSource = ChromiumBridgeSource(id: .edge, bridge: bridgeServer)
         self.vivaldiSource = ChromiumBridgeSource(id: .vivaldi, bridge: bridgeServer)
         self.arcSource = ChromiumBridgeSource(id: .arc, bridge: bridgeServer)
+        self.operaSource = ChromiumBridgeSource(id: .opera, bridge: bridgeServer)
+        self.operaGXSource = ChromiumBridgeSource(id: .operaGX, bridge: bridgeServer)
 
         bridgeServer.onConnectionChange = { [weak self] in
             Task { @MainActor in
@@ -169,7 +173,7 @@ final class AppState: ObservableObject {
     var t: L10n { L10n(language) }
 
     var allSources: [any BookmarkSource] {
-        [safariSource, chromeSource, braveSource, edgeSource, vivaldiSource, arcSource]
+        [safariSource, chromeSource, braveSource, edgeSource, vivaldiSource, arcSource, operaSource, operaGXSource]
     }
 
     /// Core browsers (Safari, Chrome, Brave) are ALWAYS visible; Edge, Vivaldi, and Arc appear automatically when installed.

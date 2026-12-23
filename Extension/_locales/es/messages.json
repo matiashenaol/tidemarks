@@ -3,7 +3,7 @@
     "message": "Tidemarks Bridge"
   },
   "extDesc": {
-    "message": "Puente local para sincronizar marcadores de Chrome, Brave, Edge, Vivaldi y Arc con Tidemarks en macOS."
+    "message": "Puente local que conecta tus marcadores del navegador con la app Tidemarks en macOS."
   },
   "connected": {
     "message": "Conectado a Tidemarks"

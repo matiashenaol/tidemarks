@@ -3,7 +3,7 @@
     "message": "Tidemarks Bridge"
   },
   "extDesc": {
-    "message": "Local bridge syncing Chrome, Brave, Edge, Vivaldi & Arc bookmarks with Tidemarks on macOS via the official API."
+    "message": "Local companion bridge connecting your browser bookmarks with the Tidemarks desktop app on macOS."
   },
   "connected": {
     "message": "Connected to Tidemarks"
