@@ -21,6 +21,13 @@ struct OnboardingView: View {
             }
             .padding(28)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .task {
+                // Live auto-detection while Onboarding is open — no "Re-check" button needed!
+                while !Task.isCancelled {
+                    await app.refreshStatus()
+                    try? await Task.sleep(nanoseconds: 2_000_000_000)
+                }
+            }
 
             Divider()
 
@@ -87,69 +94,51 @@ struct OnboardingView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
-            HStack(spacing: 12) {
-                Button(app.t.openFDA) {
-                    app.openFullDiskAccessSettings()
-                }
-                .buttonStyle(.borderedProminent)
-
-                Button(app.t.recheck) {
-                    Task { await app.refreshStatus() }
-                }
-                .buttonStyle(.bordered)
+            Button(app.t.openFDA) {
+                app.openFullDiskAccessSettings()
             }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
             .padding(.top, 6)
 
             if let avail = app.availability[.safari] {
-                Label(app.t.safariStatus(app.t.availabilityLabel(avail)), systemImage: avail.isReady ? "checkmark.circle.fill" : "info.circle")
-                    .font(.caption)
-                    .foregroundStyle(avail.isReady ? .green : .secondary)
+                Label(
+                    app.t.safariStatus(app.t.availabilityLabel(avail)),
+                    systemImage: avail.isReady ? "checkmark.circle.fill" : "clock"
+                )
+                .font(.callout.weight(.medium))
+                .foregroundStyle(avail.isReady ? .green : .secondary)
             }
         }
     }
 
     private var chromiumStep: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 14) {
             Label(app.t.chromiumStepTitle, systemImage: "puzzlepiece.extension")
                 .font(.title3.weight(.semibold))
             Text(app.t.chromiumStepDesc)
                 .font(.callout)
                 .foregroundStyle(.secondary)
 
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text(app.t.stepRegisterBridge)
-                        .font(.callout)
-                    Spacer()
-                    Button(app.nativeBridgeInstalled ? app.t.registeredCheck : app.t.registerBridge) {
-                        app.installNativeMessaging()
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
-                }
-                HStack {
-                    Text(app.t.stepRevealExt)
-                        .font(.callout)
-                    Spacer()
-                    Button(app.t.revealExtFolder) {
-                        app.revealExtensionFolder()
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                }
-                Text(app.t.stepLoadUnpacked)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            Button {
+                app.openChromeWebStore()
+            } label: {
+                Label(app.t.installFromChromeStoreBtn, systemImage: "arrow.up.forward.app")
             }
-            .padding(12)
-            .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10))
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
 
             HStack(spacing: 14) {
-                Label("Chrome: \(app.t.availabilityLabel(app.availability[.chrome] ?? .notInstalled))", systemImage: "globe")
-                Label("Brave: \(app.t.availabilityLabel(app.availability[.brave] ?? .notInstalled))", systemImage: "shield.lefthalf.filled")
+                ForEach(app.visibleSources.filter { $0 != .safari }, id: \.self) { src in
+                    let avail = app.availability[src] ?? .notInstalled
+                    Label(
+                        "\(src.displayName): \(app.t.availabilityLabel(avail))",
+                        systemImage: avail.isReady ? "checkmark.circle.fill" : "circle.dotted"
+                    )
+                    .foregroundStyle(avail.isReady ? .green : .secondary)
+                }
             }
-            .font(.caption)
-            .foregroundStyle(.secondary)
+            .font(.caption.weight(.medium))
 
             Divider()
 
@@ -442,19 +431,21 @@ struct SecondaryViews {
 
                 Section(app.t.bridgeSection) {
                     LabeledContent(app.t.nativeHostLabel) {
-                        HStack {
-                            Text(app.nativeBridgeInstalled ? app.t.installed : app.t.notInstalled)
-                                .foregroundStyle(app.nativeBridgeInstalled ? .green : .orange)
-                            Button(app.t.registerRepair) { app.installNativeMessaging() }
+                        HStack(spacing: 10) {
+                            Label(
+                                app.nativeBridgeInstalled ? app.t.installed : app.t.notInstalled,
+                                systemImage: app.nativeBridgeInstalled ? "checkmark.circle.fill" : "exclamationmark.circle"
+                            )
+                            .foregroundStyle(app.nativeBridgeInstalled ? .green : .orange)
+                            if !app.nativeBridgeInstalled {
+                                Button(app.t.registerRepair) { app.installNativeMessaging() }
+                            }
                         }
                     }
-                    LabeledContent(app.t.extensionFolderLabel) {
-                        Button(app.t.revealInFinder) { app.revealExtensionFolder() }
-                    }
-                    LabeledContent(app.t.extensionIDLabel) {
-                        Text(NativeMessagingInstaller.extensionID)
-                            .font(.system(.caption, design: .monospaced))
-                            .textSelection(.enabled)
+                    LabeledContent("Tidemarks Bridge") {
+                        Button(app.t.installFromChromeStoreBtn) {
+                            app.openChromeWebStore()
+                        }
                     }
                 }
 

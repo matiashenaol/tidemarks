@@ -203,10 +203,19 @@ final class AppState: ObservableObject {
         }
         UserDefaults.standard.set(self.keepInMenuBar, forKey: "keep_in_menu_bar")
         self.launchAtLogin = (SMAppService.mainApp.status == .enabled)
+        // Automatically install/update Native Messaging manifests silently on every launch
+        // so users never have to click technical "Register Bridge" buttons.
+        try? NativeMessagingInstaller.install(bridgeBinaryPath: resolvedBridgeBinaryPath())
         self.nativeBridgeInstalled = NativeMessagingInstaller.isInstalled(for: .chrome) || NativeMessagingInstaller.isInstalled(for: .brave)
 
         reloadStoredData()
-        Task { await refreshStatus() }
+        Task {
+            await refreshStatus()
+            // Automatically push any previously unsynced local Safari bookmarks up to iCloud/iPhone
+            if self.notifySafariICloud && !SafariStore.isSafariRunning() {
+                _ = try? self.safariSource.enqueuePendingICloudUploadsIfNeeded()
+            }
+        }
         restartAutoSyncTimer()
         setupSafariLifecycleObservers()
         if autoCheckUpdates {
@@ -382,6 +391,9 @@ final class AppState: ObservableObject {
             let plan = try await engine.plan(sources: ready, firstSyncStrategy: firstSyncStrategy, filter: currentSyncFilter)
             self.currentPlan = plan
             if !plan.hasChanges && plan.conflicts.isEmpty {
+                if notifySafariICloud && !SafariStore.isSafariRunning() {
+                    _ = try? safariSource.enqueuePendingICloudUploadsIfNeeded()
+                }
                 statusBanner = (false, t.alreadyInSync)
             }
         } catch {
@@ -515,8 +527,12 @@ final class AppState: ObservableObject {
             Task { @MainActor [weak self] in
                 // Give Safari 1.5s to finish flushing Bookmarks.plist to disk
                 try? await Task.sleep(nanoseconds: 1_500_000_000)
-                await self?.refreshStatus()
-                await self?.runAutoSyncTick()
+                guard let self else { return }
+                await self.refreshStatus()
+                await self.runAutoSyncTick()
+                if self.notifySafariICloud && !SafariStore.isSafariRunning() {
+                    _ = try? self.safariSource.enqueuePendingICloudUploadsIfNeeded()
+                }
             }
         }
 
@@ -550,10 +566,15 @@ final class AppState: ObservableObject {
         await refreshStatus()
 
         if !SafariStore.isSafariRunning() {
+            safariSource.reopenHandledByCaller = true
+            defer { safariSource.reopenHandledByCaller = false }
             if (try? store.loadBaseTree()) != nil {
                 await runAutoSyncTick()
             } else {
                 await prepareSync()
+            }
+            if notifySafariICloud {
+                _ = try? safariSource.enqueuePendingICloudUploadsIfNeeded()
             }
             if let safariURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: SourceID.safari.bundleIdentifier) {
                 let config = NSWorkspace.OpenConfiguration()
@@ -565,7 +586,28 @@ final class AppState: ObservableObject {
 
     // MARK: - System & Integration Helpers
 
+    static let chromeWebStoreURL = URL(string: "https://chromewebstore.google.com/detail/tidemarks-bridge/johhmhdmhmjoinhfenonfkmadnphefbb")!
     static let supportURL = URL(string: "https://buy.polar.sh/polar_cl_maLxVPh5NOD1UNKFMwbmtbJoItJv12dW4c7rG12hxRp")!
+
+    func openChromeWebStore(in preferredBrowser: SourceID? = nil) {
+        // Ensure local bridge manifest is always registered automatically before opening the store
+        try? NativeMessagingInstaller.install(bridgeBinaryPath: resolvedBridgeBinaryPath())
+        nativeBridgeInstalled = true
+
+        if let target = preferredBrowser, target != .safari {
+            BrowserLauncher.open(urls: [Self.chromeWebStoreURL], in: target)
+            return
+        }
+        // Open inside the first installed Chromium browser so it never accidentally opens in Safari
+        let chromiumCandidates: [ChromiumBridgeSource] = [
+            chromeSource, braveSource, edgeSource, arcSource, vivaldiSource, operaSource, operaGXSource
+        ]
+        if let firstInstalled = chromiumCandidates.first(where: { $0.isBrowserInstalled() }) {
+            BrowserLauncher.open(urls: [Self.chromeWebStoreURL], in: firstInstalled.id)
+        } else {
+            NSWorkspace.shared.open(Self.chromeWebStoreURL)
+        }
+    }
 
     func openSupportPage() {
         NSWorkspace.shared.open(Self.supportURL)

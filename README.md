@@ -18,7 +18,7 @@
 
 <p align="center">
   <a href="https://github.com/matiashenaol/tidemarks/releases/latest">
-    <img src="https://img.shields.io/badge/Download-v2.0.0_macOS-1E6FA8?style=for-the-badge&logo=apple&logoColor=white" alt="Download v2.0.0">
+    <img src="https://img.shields.io/badge/Download-v1.0.0_macOS-1E6FA8?style=for-the-badge&logo=apple&logoColor=white" alt="Download v1.0.0">
   </a>
   <a href="https://buy.polar.sh/polar_cl_maLxVPh5NOD1UNKFMwbmtbJoItJv12dW4c7rG12hxRp">
     <img src="https://img.shields.io/badge/Support_Tidemarks-Polar.sh-EC4899?style=for-the-badge&logo=heart&logoColor=white" alt="Support Tidemarks on Polar">
@@ -100,14 +100,11 @@ Tidemarks runs on your Mac and bridges your native browser libraries locally. Be
 1. Download the `.dmg` for your Mac from [GitHub Releases](https://github.com/matiashenaol/tidemarks/releases/latest) (`arm64` for Apple Silicon M1–M4, `x86_64` for Intel).
 2. Drag **Tidemarks.app** into `/Applications`.
 3. Because this release is signed ad-hoc (not notarized with an Apple Developer ID yet), right-click `Tidemarks.app` → **Open** → **Open** on first launch.
-4. Connect your browsers using the built-in 3-step **Setup Guide**:
-   - **Chrome & Brave (1-click via Chrome Web Store):**
-     1. In Tidemarks, open **Settings** (or the Setup Guide) and click **Register Bridge**.
-     2. Install **[Tidemarks Bridge from the Chrome Web Store](https://chromewebstore.google.com/detail/tidemarks-bridge/johhmhdmhmjoinhfenonfkmadnphefbb)** (works in both Google Chrome and Brave).
-     3. *(While Chrome Web Store review is pending, you can also load the bundled `Extension/` folder manually via `chrome://extensions` or `brave://extensions` → Developer mode → Load unpacked).*
-   - **Safari (Experimental):**
-     1. Grant **Full Disk Access** to `Tidemarks.app` in **System Settings → Privacy & Security → Full Disk Access**.
-     2. Quit Safari before running a sync so macOS/iCloud never overwrites changes.
+4. Connect your browsers using the built-in **Setup Guide** (zero manual terminal or Native Messaging configuration required):
+   - **Safari (with iCloud Sync for iPhone & iPad):**
+     1. Click **Open macOS Settings** in Tidemarks and enable **Full Disk Access** for `Tidemarks.app` (detected live automatically).
+   - **Chrome, Brave, Edge, Vivaldi, Arc & Opera (1-click):**
+     1. Click **Install from Chrome Web Store** in Tidemarks to open **[Tidemarks Bridge](https://chromewebstore.google.com/detail/tidemarks-bridge/johhmhdmhmjoinhfenonfkmadnphefbb)** directly in your browser. Tidemarks configures the local connection automatically in the background.
 
 ### Building from Source
 

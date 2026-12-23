@@ -1,10 +1,15 @@
 import Foundation
 import AppKit
+import ObjectiveC
 
-/// Reads and updates Safari's `Bookmarks.plist` with strict safety invariants:
+/// Reads and updates Safari's `Bookmarks.plist` with strict safety invariants
+/// and native macOS iCloud (`SafariBookmarksSyncAgent`) change tracking:
 /// - Only touches `BookmarksBar` (toolbar) and `BookmarksMenu` (other).
 /// - Leaves Reading List, History, and all unknown top-level and per-node keys
 ///   (including iCloud `Sync` / `ServerID` metadata) intact.
+/// - Records exact `Sync.Changes` delta entries (`Add`, `Modify`, `Move`, `Delete`)
+///   expected by `CloudBookmarkChangeProcessor` when iCloud CloudKit sync is active,
+///   and notifies `WBSSafariBookmarksSyncAgentProxy.sharedProxy.userDidUpdateBookmarkDatabase`.
 /// - Refuses to write while Safari is running.
 /// - Always creates a verified backup, writes to a temporary file, re-parses to
 ///   validate, and swaps atomically.
@@ -12,6 +17,7 @@ public final class SafariStore: BookmarkSource {
     public let id: SourceID = .safari
     public let plistURL: URL
     public var notifyCloudSyncAgent: Bool
+    public var reopenHandledByCaller: Bool = false
     private let runningCheck: () -> Bool
 
     public static func defaultPlistURL() -> URL {
@@ -42,7 +48,7 @@ public final class SafariStore: BookmarkSource {
             if runningCheck() {
                 return .browserMustClose("Quit Safari before syncing so iCloud and Safari do not overwrite changes.")
             }
-            return .ready(bookmarkCount: tree.bookmarkCount, detail: "Experimental · Safari closed")
+            return .ready(bookmarkCount: tree.bookmarkCount, detail: "iCloud Ready · Safari closed")
         } catch let err as NSError {
             if err.domain == NSCocoaErrorDomain && (err.code == NSFileReadNoPermissionError || err.code == 257) {
                 return .permissionRequired("Grant Full Disk Access to Tidemarks in System Settings → Privacy & Security → Full Disk Access.")
@@ -89,12 +95,14 @@ public final class SafariStore: BookmarkSource {
             throw SyncError.writeFailed(.safari, "Please quit Safari before restoring a backup.")
         }
         let data = try Data(contentsOf: fileURL)
-        // Validate it is a real plist dictionary before touching Safari's file
         let parsed = try PropertyListSerialization.propertyList(from: data, options: [], format: nil)
         guard parsed is [String: Any] else {
             throw SyncError.writeFailed(.safari, "Backup file is not a valid Safari bookmarks plist.")
         }
         try atomicWrite(data: data, to: plistURL)
+        if notifyCloudSyncAgent && plistURL == SafariStore.defaultPlistURL() {
+            notifySafariCloudSyncAgent()
+        }
     }
 
     public func apply(ops: [TreeOp]) async throws -> [String: String] {
@@ -106,6 +114,10 @@ public final class SafariStore: BookmarkSource {
         var rootDict = try loadRootPlist()
         var rootChildren = (rootDict["Children"] as? [[String: Any]]) ?? []
         var createdMap: [String: String] = [:]
+
+        // Check whether iCloud / CloudKit sync metadata exists at the root of Bookmarks.plist
+        let isCloudSyncEnabled = (rootDict["Sync"] as? [String: Any]) != nil
+        var cloudChanges: [[String: Any]] = ((rootDict["Sync"] as? [String: Any])?["Changes"] as? [[String: Any]]) ?? []
 
         func resolve(_ ref: NodeRef) -> String {
             switch ref {
@@ -124,11 +136,33 @@ public final class SafariStore: BookmarkSource {
                 guard insertNode(newNode, under: parentUUID, at: index, in: &rootChildren) else {
                     throw SyncError.writeFailed(.safari, "Parent folder not found while creating bookmark.")
                 }
+                if isCloudSyncEnabled {
+                    cloudChanges.append([
+                        "BookmarkType": (kind == .folder) ? "Folder" : "Leaf",
+                        "BookmarkUUID": newUUID,
+                        "Token": UUID().uuidString.uppercased(),
+                        "Type": "Add",
+                    ])
+                }
 
             case let .update(target, title, url):
                 let targetUUID = resolve(target)
-                guard updateNode(uuid: targetUUID, title: title, url: url, in: &rootChildren) else {
+                guard let updatedInfo = updateNode(uuid: targetUUID, title: title, url: url, in: &rootChildren) else {
                     throw SyncError.writeFailed(.safari, "Target bookmark not found while updating.")
+                }
+                if isCloudSyncEnabled {
+                    var changedAttrs: [String] = []
+                    if title != nil { changedAttrs.append("Title") }
+                    if url != nil && !updatedInfo.isFolder { changedAttrs.append("URL") }
+                    var entry: [String: Any] = [
+                        "BookmarkType": updatedInfo.isFolder ? "Folder" : "Leaf",
+                        "BookmarkUUID": targetUUID,
+                        "Token": UUID().uuidString.uppercased(),
+                        "Type": "Modify",
+                    ]
+                    if !changedAttrs.isEmpty { entry["ChangedAttributes"] = changedAttrs }
+                    if let srv = updatedInfo.serverID { entry["BookmarkServerID"] = srv }
+                    cloudChanges.append(entry)
                 }
 
             case let .move(target, parent, index):
@@ -140,41 +174,180 @@ public final class SafariStore: BookmarkSource {
                 guard insertNode(extracted, under: parentUUID, at: index, in: &rootChildren) else {
                     throw SyncError.writeFailed(.safari, "Destination folder not found while moving.")
                 }
+                if isCloudSyncEnabled {
+                    let isFolder = (extracted["WebBookmarkType"] as? String) == "WebBookmarkTypeList"
+                    var entry: [String: Any] = [
+                        "BookmarkType": isFolder ? "Folder" : "Leaf",
+                        "BookmarkUUID": targetUUID,
+                        "IsMove": true,
+                        "Token": UUID().uuidString.uppercased(),
+                        "Type": "Modify",
+                    ]
+                    if let srv = (extracted["Sync"] as? [String: Any])?["ServerID"] as? String {
+                        entry["BookmarkServerID"] = srv
+                    }
+                    cloudChanges.append(entry)
+                }
 
             case let .remove(target):
                 let targetUUID = resolve(target)
-                _ = extractNode(uuid: targetUUID, from: &rootChildren)
+                if let removed = extractNode(uuid: targetUUID, from: &rootChildren), isCloudSyncEnabled {
+                    appendDeleteChanges(for: removed, into: &cloudChanges)
+                }
             }
         }
 
         rootDict["Children"] = rootChildren
 
-        // Serialize to binary plist, re-parse to validate, then swap atomically
+        if isCloudSyncEnabled {
+            // Also catch up any previously added bookmarks/folders in BookmarksBar/BookmarksMenu
+            // that still lack a CloudKit ServerID and aren't queued in Changes yet.
+            enqueueUnsyncedLocalNodes(in: rootChildren, into: &cloudChanges)
+            var syncDict = (rootDict["Sync"] as? [String: Any]) ?? [:]
+            syncDict["Changes"] = cloudChanges
+            rootDict["Sync"] = syncDict
+        }
+
+        try writeValidatedPlist(rootDict)
+        if notifyCloudSyncAgent && plistURL == SafariStore.defaultPlistURL() {
+            notifySafariCloudSyncAgent()
+        }
+        return createdMap
+    }
+
+    /// Scans `BookmarksBar` and `BookmarksMenu` for any local bookmarks/folders that have not yet
+    /// been uploaded to iCloud (missing `Sync.ServerID` and not in `Sync.Changes`), queues `Add`
+    /// records for them, and triggers `SafariBookmarksSyncAgent` immediately.
+    /// Returns the number of newly queued items.
+    @discardableResult
+    public func enqueuePendingICloudUploadsIfNeeded() throws -> Int {
+        if runningCheck() { return 0 }
+        var rootDict = try loadRootPlist()
+        guard var syncDict = rootDict["Sync"] as? [String: Any] else { return 0 }
+        let rootChildren = (rootDict["Children"] as? [[String: Any]]) ?? []
+        var cloudChanges = (syncDict["Changes"] as? [[String: Any]]) ?? []
+        let beforeCount = cloudChanges.count
+
+        enqueueUnsyncedLocalNodes(in: rootChildren, into: &cloudChanges)
+        let addedCount = cloudChanges.count - beforeCount
+        if addedCount > 0 {
+            syncDict["Changes"] = cloudChanges
+            rootDict["Sync"] = syncDict
+            try writeValidatedPlist(rootDict)
+        }
+        if (addedCount > 0 || !cloudChanges.isEmpty) && notifyCloudSyncAgent && plistURL == SafariStore.defaultPlistURL() {
+            notifySafariCloudSyncAgent()
+        }
+        return addedCount
+    }
+
+    /// Wakes `SafariBookmarksSyncAgent` so queued `Sync.Changes` upload immediately to CloudKit (iPhone/iPad).
+    /// Because macOS gates `com.apple.SafariBookmarksSyncAgent` behind Apple's private entitlement
+    /// (`com.apple.private.safari.can-use-bookmarks-sync-agent`), third-party apps cannot invoke XPC directly;
+    /// launching `Safari.app` hidden (`open -g -j -a Safari`) for ~3 seconds lets Safari itself hand the queued
+    /// `Sync.Changes` to `SafariBookmarksSyncAgent` with full Apple entitlements without stealing focus.
+    public func notifySafariCloudSyncAgent() {
+        guard !reopenHandledByCaller else { return }
+        DispatchQueue.global(qos: .utility).async {
+            let wasRunning = SafariStore.isSafariRunning()
+            guard !wasRunning else { return }
+
+            let openProc = Process()
+            openProc.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+            openProc.arguments = ["-g", "-j", "-b", SourceID.safari.bundleIdentifier]
+            openProc.standardOutput = Pipe()
+            openProc.standardError = Pipe()
+            do {
+                try openProc.run()
+                openProc.waitUntilExit()
+            } catch {
+                return
+            }
+
+            // Give Safari ~3s in background to read Sync.Changes and trigger SafariBookmarksSyncAgent over XPC
+            Thread.sleep(forTimeInterval: 3.0)
+
+            DispatchQueue.main.async {
+                let apps = NSRunningApplication.runningApplications(withBundleIdentifier: SourceID.safari.bundleIdentifier)
+                // Only auto-close if Safari is still hidden (user didn't actively click it)
+                for app in apps where app.isHidden || !app.isActive {
+                    app.terminate()
+                }
+            }
+        }
+    }
+
+    // MARK: - Plist & iCloud Change Helpers
+
+    private func enqueueUnsyncedLocalNodes(in rootChildren: [[String: Any]], into changes: inout [[String: Any]]) {
+        var alreadyQueued = Set<String>(changes.compactMap { $0["BookmarkUUID"] as? String })
+
+        func walkChildren(_ children: [[String: Any]]) {
+            for child in children {
+                let bmType = (child["WebBookmarkType"] as? String) ?? ""
+                guard bmType == "WebBookmarkTypeList" || bmType == "WebBookmarkTypeLeaf" else { continue }
+                guard let uuid = child["WebBookmarkUUID"] as? String, !uuid.isEmpty else { continue }
+                let syncInfo = child["Sync"] as? [String: Any]
+                let serverID = syncInfo?["ServerID"] as? String
+                let hasSyncData = (syncInfo?["Data"] as? Data) != nil
+
+                if (serverID == nil || serverID?.isEmpty == true) && !hasSyncData && !alreadyQueued.contains(uuid) {
+                    changes.append([
+                        "BookmarkType": (bmType == "WebBookmarkTypeList") ? "Folder" : "Leaf",
+                        "BookmarkUUID": uuid,
+                        "Token": UUID().uuidString.uppercased(),
+                        "Type": "Add",
+                    ])
+                    alreadyQueued.insert(uuid)
+                }
+
+                if bmType == "WebBookmarkTypeList", let nested = child["Children"] as? [[String: Any]] {
+                    walkChildren(nested)
+                }
+            }
+        }
+
+        for section in rootChildren {
+            let title = (section["Title"] as? String) ?? ""
+            guard title == "BookmarksBar" || title == "BookmarksMenu" else { continue }
+            if let children = section["Children"] as? [[String: Any]] {
+                walkChildren(children)
+            }
+        }
+    }
+
+    private func appendDeleteChanges(for removedNode: [String: Any], into changes: inout [[String: Any]]) {
+        let bmType = (removedNode["WebBookmarkType"] as? String) ?? ""
+        let isFolder = (bmType == "WebBookmarkTypeList")
+        if isFolder, let children = removedNode["Children"] as? [[String: Any]] {
+            for c in children { appendDeleteChanges(for: c, into: &changes) }
+        }
+        guard let uuid = removedNode["WebBookmarkUUID"] as? String, !uuid.isEmpty else { return }
+        var entry: [String: Any] = [
+            "BookmarkType": isFolder ? "Folder" : "Leaf",
+            "BookmarkUUID": uuid,
+            "Token": UUID().uuidString.uppercased(),
+            "Type": "Delete",
+        ]
+        if let syncDict = removedNode["Sync"] as? [String: Any] {
+            if let serverID = syncDict["ServerID"] as? String, !serverID.isEmpty {
+                entry["BookmarkServerID"] = serverID
+            }
+            if let syncData = syncDict["Data"] as? Data {
+                entry["DeletedBookmarkSyncData"] = syncData
+            }
+        }
+        changes.append(entry)
+    }
+
+    private func writeValidatedPlist(_ rootDict: [String: Any]) throws {
         let outData = try PropertyListSerialization.data(fromPropertyList: rootDict, format: .binary, options: 0)
         let check = try PropertyListSerialization.propertyList(from: outData, options: [], format: nil)
         guard let checkDict = check as? [String: Any], checkDict["Children"] is [[String: Any]] else {
             throw SyncError.writeFailed(.safari, "Validation of serialized Safari plist failed.")
         }
         try atomicWrite(data: outData, to: plistURL)
-        if notifyCloudSyncAgent && plistURL == SafariStore.defaultPlistURL() {
-            kickSafariCloudSyncAgent()
-        }
-        return createdMap
     }
-
-    /// Gently restarts macOS's `SafariBookmarksSyncAgent` so launchd relaunches it
-    /// and re-scans `Bookmarks.plist` for newly added nodes to push to iCloud.
-    public func kickSafariCloudSyncAgent() {
-        let proc = Process()
-        proc.executableURL = URL(fileURLWithPath: "/usr/bin/killall")
-        proc.arguments = ["SafariBookmarksSyncAgent"]
-        proc.standardOutput = Pipe()
-        proc.standardError = Pipe()
-        try? proc.run()
-        proc.waitUntilExit()
-    }
-
-    // MARK: - Plist Helpers
 
     private func loadRootPlist() throws -> [String: Any] {
         let data = try Data(contentsOf: plistURL)
@@ -191,7 +364,6 @@ public final class SafariStore: BookmarkSource {
         if bmType == "WebBookmarkTypeList" {
             let title = (dict["Title"] as? String) ?? ""
             let rawChildren = (dict["Children"] as? [[String: Any]]) ?? []
-            // Only include normal bookmarks and folders (ignore proxies like History/ReadingList if nested)
             let parsedChildren = rawChildren.compactMap { child -> SourceNode? in
                 let t = (child["WebBookmarkType"] as? String) ?? ""
                 guard t == "WebBookmarkTypeList" || t == "WebBookmarkTypeLeaf" else { return nil }
@@ -244,7 +416,7 @@ public final class SafariStore: BookmarkSource {
         return false
     }
 
-    private func updateNode(uuid: String, title: String?, url: String?, in list: inout [[String: Any]]) -> Bool {
+    private func updateNode(uuid: String, title: String?, url: String?, in list: inout [[String: Any]]) -> (isFolder: Bool, serverID: String?)? {
         for i in list.indices {
             if (list[i]["WebBookmarkUUID"] as? String) == uuid {
                 let isFolder = (list[i]["WebBookmarkType"] as? String) == "WebBookmarkTypeList"
@@ -260,21 +432,21 @@ public final class SafariStore: BookmarkSource {
                 if let url, !isFolder {
                     list[i]["URLString"] = url
                 }
-                return true
+                let serverID = (list[i]["Sync"] as? [String: Any])?["ServerID"] as? String
+                return (isFolder, serverID)
             }
             if var children = list[i]["Children"] as? [[String: Any]] {
-                if updateNode(uuid: uuid, title: title, url: url, in: &children) {
+                if let found = updateNode(uuid: uuid, title: title, url: url, in: &children) {
                     list[i]["Children"] = children
-                    return true
+                    return found
                 }
             }
         }
-        return false
+        return nil
     }
 
     private func extractNode(uuid: String, from list: inout [[String: Any]]) -> [String: Any]? {
         for i in list.indices {
-            // Never extract top-level BookmarksBar / BookmarksMenu itself, only children
             if var children = list[i]["Children"] as? [[String: Any]] {
                 if let idx = children.firstIndex(where: { ($0["WebBookmarkUUID"] as? String) == uuid }) {
                     let removed = children.remove(at: idx)

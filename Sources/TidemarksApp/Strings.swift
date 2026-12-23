@@ -159,23 +159,26 @@ struct L10n {
         s("Automatic backups before every write and deterministic conflict handling.",
           "Respaldos automáticos antes de escribir y manejo determinista de conflictos.")
     }
-    var safariStepTitle: String { s("Step 1 · Safari Access (Experimental)", "Paso 1 · Acceso a Safari (Experimental)") }
+    var safariStepTitle: String { s("Step 1 · Allow Safari Bookmarks", "Paso 1 · Conectar Safari") }
     var safariStepDesc: String {
-        s("macOS protects Safari's bookmarks file. To sync Safari, grant Full Disk Access to Tidemarks and close Safari before running a sync.",
-          "macOS protege el archivo de marcadores de Safari. Para sincronizar Safari, concede Acceso total al disco a Tidemarks y cierra Safari antes de sincronizar.")
+        s("Click the button below to open macOS Settings and turn on Tidemarks. As soon as you enable it, this screen detects it automatically.",
+          "Pulsa el botón de abajo para abrir Ajustes de macOS y activar el interruptor de Tidemarks. Apenas lo actives, esta pantalla lo detecta sola.")
     }
     var safariStepNote: String {
-        s("Tidemarks never touches your Reading List or History, and creates a verified backup before any change.",
-          "Tidemarks nunca toca tu Lista de lectura ni tu Historial, y crea un respaldo verificado antes de cada cambio.")
+        s("Tidemarks automatically backs up your bookmarks and syncs changes straight to iCloud for your iPhone and iPad.",
+          "Tidemarks crea respaldos automáticos y envía tus marcadores directo a iCloud para que aparezcan en tu iPhone y iPad.")
     }
-    var openFDA: String { s("Open Full Disk Access Settings", "Abrir Acceso total al disco") }
+    var openFDA: String { s("Open macOS Settings", "Abrir Ajustes de macOS") }
     var recheck: String { s("Re-check", "Comprobar") }
-    func safariStatus(_ label: String) -> String { s("Safari status: \(label)", "Estado de Safari: \(label)") }
+    func safariStatus(_ label: String) -> String { s("Safari: \(label)", "Safari: \(label)") }
 
-    var chromiumStepTitle: String { s("Step 2 · Chrome & Brave Extension", "Paso 2 · Extensión de Chrome y Brave") }
+    var chromiumStepTitle: String { s("Step 2 · Connect Chrome, Brave, or Edge", "Paso 2 · Conectar Chrome, Brave o Edge") }
     var chromiumStepDesc: String {
-        s("To stay 100% compatible with Google Sync and Brave Sync, Tidemarks uses the official bookmarks API via a tiny local extension.",
-          "Para ser 100 % compatible con Google Sync y Brave Sync, Tidemarks usa la API oficial de marcadores mediante una pequeña extensión local.")
+        s("Install the official Tidemarks Bridge extension in one click. Everything else is already configured automatically on your Mac.",
+          "Instala la extensión oficial Tidemarks Bridge en un solo clic. Todo lo demás ya quedó configurado automáticamente en tu Mac.")
+    }
+    var installFromChromeStoreBtn: String {
+        s("Install from Chrome Web Store", "Instalar desde Chrome Web Store")
     }
     var stepRegisterBridge: String { s("1. Register the local Native Messaging bridge:", "1. Registra el puente local de Native Messaging:") }
     var registeredCheck: String { s("Registered ✓", "Registrado ✓") }

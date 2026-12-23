@@ -459,8 +459,8 @@ struct BrowserCardView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
-                Button(app.t.setupExtension) {
-                    app.showOnboarding = true
+                Button(app.t.installFromChromeStoreBtn) {
+                    app.openChromeWebStore(in: source)
                 }
                 .buttonStyle(.link)
                 .font(.caption)

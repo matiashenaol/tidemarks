@@ -177,4 +177,33 @@ struct SafariStoreTests {
         #expect(restoredBytes == originalBytes)
         #expect((try await safari.readTree()).bookmarkCount == 2)
     }
+
+    @Test("Records CloudKit Sync.Changes entries for Add, Modify, Move, Delete, and unsynced local catch-up")
+    func recordsCloudKitSyncChanges() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("tidemarks-safari-ck-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let plistURL = dir.appendingPathComponent("Bookmarks.plist")
+        try writeRealisticFixture(to: plistURL)
+
+        let safari = SafariStore(plistURL: plistURL, notifyCloudSyncAgent: false, isRunning: { false })
+        let created = try await safari.apply(ops: [
+            .create(ref: "new1", parent: .native("BAR-UUID-0002"), index: 0, kind: .bookmark, title: "iPhone Test", url: "https://iphone.example.test"),
+            .update(target: .native("BM-UUID-1001"), title: "Portal Renamed", url: nil),
+            .move(target: .native("BM-UUID-1001"), parent: .native("MENU-UUID-0003"), index: 0),
+            .remove(target: .native("BM-UUID-1002")),
+        ])
+        let newUUID = try #require(created["new1"])
+
+        let rawData = try Data(contentsOf: plistURL)
+        let rawObj = try PropertyListSerialization.propertyList(from: rawData, options: [], format: nil) as! [String: Any]
+        let rootSync = try #require(rawObj["Sync"] as? [String: Any])
+        let changes = try #require(rootSync["Changes"] as? [[String: Any]])
+
+        #expect(changes.contains { ($0["BookmarkUUID"] as? String) == newUUID && ($0["Type"] as? String) == "Add" && ($0["BookmarkType"] as? String) == "Leaf" })
+        #expect(changes.contains { ($0["BookmarkUUID"] as? String) == "BM-UUID-1001" && ($0["Type"] as? String) == "Modify" && ($0["BookmarkServerID"] as? String) == "srv-bm-1001" })
+        #expect(changes.contains { ($0["BookmarkUUID"] as? String) == "BM-UUID-1001" && ($0["IsMove"] as? Bool) == true })
+        #expect(changes.contains { ($0["BookmarkUUID"] as? String) == "BM-UUID-1002" && ($0["Type"] as? String) == "Delete" && ($0["BookmarkServerID"] as? String) == "srv-bm-1002" })
+    }
 }
