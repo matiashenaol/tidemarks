@@ -93,6 +93,7 @@ struct L10n {
         s("Open \(browser) with the Tidemarks Bridge extension installed.",
           "Abre \(browser) con la extensión Tidemarks Bridge instalada.")
     }
+    var browserClosedStatus: String { s("Browser closed", "Navegador cerrado") }
     func browserClosedDetail(_ browser: String) -> String {
         s("\(browser) is closed. Open it to sync via the official bookmarks API.",
           "\(browser) está cerrado. Ábrelo para sincronizar de forma segura.")

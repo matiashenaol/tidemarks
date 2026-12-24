@@ -376,6 +376,13 @@ struct BrowserCardView: View {
         }
     }
 
+    private var statusSubtitle: String {
+        if case .extensionNotConnected = availability, !AppState.isBrowserRunning(source) {
+            return app.t.browserClosedStatus
+        }
+        return app.t.availabilityLabel(availability)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
@@ -391,7 +398,7 @@ struct BrowserCardView: View {
                         Circle()
                             .fill(statusColor)
                             .frame(width: 7, height: 7)
-                        Text(app.t.availabilityLabel(availability))
+                        Text(statusSubtitle)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
