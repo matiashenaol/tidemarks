@@ -1,5 +1,5 @@
 const HOST_NAME = "app.tidemarks.bridge";
-const EXTENSION_VERSION = "2.0.0";
+const EXTENSION_VERSION = "1.1.0";
 
 let port = null;
 let connected = false;

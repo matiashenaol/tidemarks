@@ -126,7 +126,7 @@ Tidemarks aims for complete technical honesty about what is verified today and w
 |---|---|---|
 | Core sync engine (merge, idempotency, conflicts, mass-delete brake, backup/restore) | **Verified** | 9 automated `swift-testing` unit & integration tests passing |
 | Safari plist surgery (UUID preservation, `Sync`/`ServerID`, Reading List isolation, atomic swap) | **Verified on fixtures** | 3 automated `swift-testing` tests passing against realistic binary plists |
-| Safari real library + iCloud Sync | **Experimental** | Requires user-granted Full Disk Access; Apple does not document how `SafariBookmarksSyncAgent` reacts to external plist writes. Always close Safari before syncing. |
+| Safari real library + iCloud Sync | **Supported** | Requires user-granted Full Disk Access and Safari closed while writing. Triggers macOS native Reading List sync hook so iCloud pushes changes to iPhone/iPad automatically. |
 | Chrome & Brave extension + Native Messaging | **Implemented** | Uses official `chrome.bookmarks` API. Requires loading unpacked in Developer Mode until published to the Chrome Web Store. |
 | Auto-sync background daemon | **Out of scope for MVP** | Manual **Preview & Sync Now** only in v1.0.0. |
 | Code signing & Notarization | **Ad-hoc only** | Not signed with an Apple Developer ID certificate yet (right-click → Open on first launch). |

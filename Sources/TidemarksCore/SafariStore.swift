@@ -9,15 +9,22 @@ import ObjectiveC
 ///   (including iCloud `Sync` / `ServerID` metadata) intact.
 /// - Records exact `Sync.Changes` delta entries (`Add`, `Modify`, `Move`, `Delete`)
 ///   expected by `CloudBookmarkChangeProcessor` when iCloud CloudKit sync is active,
-///   and notifies `WBSSafariBookmarksSyncAgentProxy.sharedProxy.userDidUpdateBookmarkDatabase`.
+///   prunes stale `Sync.Changes` entries and previous Tidemarks Reading List sync pings,
+///   and triggers Safari's own entitled `userDidUpdateBookmarkDatabase` via AppKit's
+///   `NSSharingService(named: .addToSafariReadingList)`.
 /// - Refuses to write while Safari is running.
 /// - Always creates a verified backup, writes to a temporary file, re-parses to
 ///   validate, and swaps atomically.
 public final class SafariStore: BookmarkSource {
+    public static let syncPingURLPrefix = "https://tidemarks.app/#icloud-sync-"
+
     public let id: SourceID = .safari
     public let plistURL: URL
     public var notifyCloudSyncAgent: Bool
     public var reopenHandledByCaller: Bool = false
+    /// Invoked after `Bookmarks.plist` is written with iCloud `Sync.Changes` so the host app
+    /// can trigger Safari's entitled CloudKit upload (`triggerICloudSyncViaReadingList`).
+    public var onCloudChangesWritten: (() -> Void)?
     private let runningCheck: () -> Bool
 
     public static func defaultPlistURL() -> URL {
@@ -197,16 +204,21 @@ public final class SafariStore: BookmarkSource {
             }
         }
 
-        rootDict["Children"] = rootChildren
-
         if isCloudSyncEnabled {
+            // Remove any previous temporary Tidemarks sync ping from Reading List
+            pruneTidemarksSyncPingItems(in: &rootChildren, changes: &cloudChanges)
             // Also catch up any previously added bookmarks/folders in BookmarksBar/BookmarksMenu
             // that still lack a CloudKit ServerID and aren't queued in Changes yet.
             enqueueUnsyncedLocalNodes(in: rootChildren, into: &cloudChanges)
+            // Drop any stale Add/Modify entries whose BookmarkUUID no longer exists in the tree
+            // so SafariBookmarksSyncAgent never logs BAChangeCopyChangedItem faults.
+            pruneStaleCloudChanges(in: rootChildren, changes: &cloudChanges)
             var syncDict = (rootDict["Sync"] as? [String: Any]) ?? [:]
             syncDict["Changes"] = cloudChanges
             rootDict["Sync"] = syncDict
         }
+
+        rootDict["Children"] = rootChildren
 
         try writeValidatedPlist(rootDict)
         if notifyCloudSyncAgent && plistURL == SafariStore.defaultPlistURL() {
@@ -217,34 +229,58 @@ public final class SafariStore: BookmarkSource {
 
     /// Scans `BookmarksBar` and `BookmarksMenu` for any local bookmarks/folders that have not yet
     /// been uploaded to iCloud (missing `Sync.ServerID` and not in `Sync.Changes`), queues `Add`
-    /// records for them, and triggers `SafariBookmarksSyncAgent` immediately.
+    /// records for them, prunes stale entries/pings, and notifies the host app to trigger sync.
     /// Returns the number of newly queued items.
     @discardableResult
     public func enqueuePendingICloudUploadsIfNeeded() throws -> Int {
         if runningCheck() { return 0 }
         var rootDict = try loadRootPlist()
         guard var syncDict = rootDict["Sync"] as? [String: Any] else { return 0 }
-        let rootChildren = (rootDict["Children"] as? [[String: Any]]) ?? []
+        var rootChildren = (rootDict["Children"] as? [[String: Any]]) ?? []
         var cloudChanges = (syncDict["Changes"] as? [[String: Any]]) ?? []
         let beforeCount = cloudChanges.count
-
+        let removedPings = pruneTidemarksSyncPingItems(in: &rootChildren, changes: &cloudChanges)
         enqueueUnsyncedLocalNodes(in: rootChildren, into: &cloudChanges)
-        let addedCount = cloudChanges.count - beforeCount
-        if addedCount > 0 {
+        let prunedStale = pruneStaleCloudChanges(in: rootChildren, changes: &cloudChanges)
+        let addedCount = max(0, cloudChanges.count - beforeCount)
+        if addedCount > 0 || removedPings > 0 || prunedStale > 0 {
+            rootDict["Children"] = rootChildren
             syncDict["Changes"] = cloudChanges
             rootDict["Sync"] = syncDict
             try writeValidatedPlist(rootDict)
+            if addedCount > 0 && notifyCloudSyncAgent && plistURL == SafariStore.defaultPlistURL() {
+                notifySafariCloudSyncAgent()
+            }
         }
         return addedCount
     }
 
-    /// Note: macOS gates `com.apple.SafariBookmarksSyncAgent` XPC calls (`userDidUpdateBookmarkDatabase`)
-    /// behind Apple's private entitlement `com.apple.private.safari.can-use-bookmarks-sync-agent`.
-    /// Third-party apps cannot invoke it directly, and opening/closing Safari programmatically causes
-    /// jarring UI behavior without triggering a save. Keeping `Sync.Changes` properly populated in
-    /// `Bookmarks.plist` ensures `SafariBookmarksSyncAgent` picks up all queued deltas on its next sync.
+    /// Signals that `Bookmarks.plist` has persisted `Sync.Changes` ready to be pushed to iCloud.
     public func notifySafariCloudSyncAgent() {
-        // Intentionally non-intrusive: Sync.Changes are already persisted in Bookmarks.plist.
+        onCloudChangesWritten?()
+    }
+
+    /// Triggers Safari's own entitled `userDidUpdateBookmarkDatabase` XPC call via AppKit's
+    /// official `NSSharingService(named: .addToSafariReadingList)` (Apple-signed
+    /// `SystemAddToReadingList.appex`, requiring zero private entitlements and zero Automation prompts).
+    /// Safari then saves `Bookmarks.plist` preserving all queued `Sync.Changes` and starts
+    /// `SafariBookmarksSyncAgent` CloudKit upload (`User Did Update Database`).
+    @MainActor
+    public static func triggerICloudSyncViaReadingList(completion: (@Sendable (Bool) -> Void)? = nil) {
+        guard let service = NSSharingService(named: .addToSafariReadingList) else {
+            completion?(false)
+            return
+        }
+        let token = UUID().uuidString.prefix(8).lowercased()
+        guard let pingURL = URL(string: "\(syncPingURLPrefix)\(token)"),
+              service.canPerform(withItems: [pingURL]) else {
+            completion?(false)
+            return
+        }
+        let delegate = ReadingListPingDelegate(completion: completion)
+        ReadingListPingDelegate.retain(delegate)
+        service.delegate = delegate
+        service.perform(withItems: [pingURL])
     }
 
     // MARK: - Plist & iCloud Change Helpers
@@ -293,21 +329,79 @@ public final class SafariStore: BookmarkSource {
             for c in children { appendDeleteChanges(for: c, into: &changes) }
         }
         guard let uuid = removedNode["WebBookmarkUUID"] as? String, !uuid.isEmpty else { return }
+        let syncDict = removedNode["Sync"] as? [String: Any]
+        let serverID = syncDict?["ServerID"] as? String
+        let syncData = syncDict?["Data"] as? Data
+        // Only emit a CloudKit Delete if the item was actually synced to iCloud before.
+        // Local-only items never uploaded simply have their pending Add/Modify pruned.
+        guard (serverID != nil && serverID?.isEmpty == false) || syncData != nil else { return }
         var entry: [String: Any] = [
             "BookmarkType": isFolder ? "Folder" : "Leaf",
             "BookmarkUUID": uuid,
             "Token": UUID().uuidString.uppercased(),
             "Type": "Delete",
         ]
-        if let syncDict = removedNode["Sync"] as? [String: Any] {
-            if let serverID = syncDict["ServerID"] as? String, !serverID.isEmpty {
-                entry["BookmarkServerID"] = serverID
-            }
-            if let syncData = syncDict["Data"] as? Data {
-                entry["DeletedBookmarkSyncData"] = syncData
-            }
+        if let serverID, !serverID.isEmpty {
+            entry["BookmarkServerID"] = serverID
+        }
+        if let syncData {
+            entry["DeletedBookmarkSyncData"] = syncData
         }
         changes.append(entry)
+    }
+
+    /// Removes any previous temporary Tidemarks sync ping items from `com.apple.ReadingList`
+    /// and queues their iCloud `Delete` delta if they were already synced to CloudKit.
+    @discardableResult
+    private func pruneTidemarksSyncPingItems(in rootChildren: inout [[String: Any]], changes: inout [[String: Any]]) -> Int {
+        var removedCount = 0
+        for i in rootChildren.indices {
+            guard (rootChildren[i]["Title"] as? String) == "com.apple.ReadingList",
+                  let items = rootChildren[i]["Children"] as? [[String: Any]] else { continue }
+            var kept: [[String: Any]] = []
+            kept.reserveCapacity(items.count)
+            for item in items {
+                let url = (item["URLString"] as? String) ?? ""
+                if url.hasPrefix(Self.syncPingURLPrefix) {
+                    appendDeleteChanges(for: item, into: &changes)
+                    removedCount += 1
+                } else {
+                    kept.append(item)
+                }
+            }
+            if removedCount > 0 {
+                rootChildren[i]["Children"] = kept
+            }
+        }
+        return removedCount
+    }
+
+    /// Drops `Add` / `Modify` entries in `Sync.Changes` whose `BookmarkUUID` no longer exists
+    /// anywhere in `Bookmarks.plist`, preventing `BAChangeCopyChangedItem` errors in
+    /// `SafariBookmarksSyncAgent`. `Delete` entries are always retained.
+    @discardableResult
+    private func pruneStaleCloudChanges(in rootChildren: [[String: Any]], changes: inout [[String: Any]]) -> Int {
+        var existingUUIDs = Set<String>()
+        func collect(_ nodes: [[String: Any]]) {
+            for node in nodes {
+                if let uuid = node["WebBookmarkUUID"] as? String, !uuid.isEmpty {
+                    existingUUIDs.insert(uuid)
+                }
+                if let nested = node["Children"] as? [[String: Any]] {
+                    collect(nested)
+                }
+            }
+        }
+        collect(rootChildren)
+
+        let before = changes.count
+        changes.removeAll { entry in
+            let changeType = (entry["Type"] as? String) ?? ""
+            if changeType == "Delete" { return false }
+            guard let uuid = entry["BookmarkUUID"] as? String, !uuid.isEmpty else { return true }
+            return !existingUUIDs.contains(uuid)
+        }
+        return before - changes.count
     }
 
     private func writeValidatedPlist(_ rootDict: [String: Any]) throws {
@@ -442,5 +536,36 @@ public final class SafariStore: BookmarkSource {
             try? FileManager.default.removeItem(at: tmp)
             throw error
         }
+    }
+}
+
+@MainActor
+private final class ReadingListPingDelegate: NSObject, NSSharingServiceDelegate {
+    private static var active: [ObjectIdentifier: ReadingListPingDelegate] = [:]
+    private let completion: (@Sendable (Bool) -> Void)?
+
+    init(completion: (@Sendable (Bool) -> Void)?) {
+        self.completion = completion
+        super.init()
+    }
+
+    static func retain(_ delegate: ReadingListPingDelegate) {
+        active[ObjectIdentifier(delegate)] = delegate
+        // Safety release in case AppKit never invokes a delegate callback
+        DispatchQueue.main.asyncAfter(deadline: .now() + 15) {
+            if let removed = active.removeValue(forKey: ObjectIdentifier(delegate)) {
+                removed.completion?(false)
+            }
+        }
+    }
+
+    func sharingService(_ sharingService: NSSharingService, didShareItems items: [Any]) {
+        let removed = Self.active.removeValue(forKey: ObjectIdentifier(self))
+        removed?.completion?(true)
+    }
+
+    func sharingService(_ sharingService: NSSharingService, didFailToShareItems items: [Any], error: Error) {
+        let removed = Self.active.removeValue(forKey: ObjectIdentifier(self))
+        removed?.completion?(false)
     }
 }

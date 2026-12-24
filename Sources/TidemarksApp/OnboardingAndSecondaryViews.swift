@@ -60,7 +60,7 @@ struct OnboardingView: View {
             }
             .padding(18)
         }
-        .frame(width: 560, height: 470)
+        .frame(width: 560, height: 530)
     }
 
     private var welcomeStep: some View {
@@ -139,6 +139,28 @@ struct OnboardingView: View {
                 }
             }
             .font(.caption.weight(.medium))
+
+            Divider()
+
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    Text(app.t.firstSyncStrategyLabel)
+                        .font(.caption.weight(.semibold))
+                    Picker("", selection: $app.firstSyncStrategy) {
+                        Text(app.t.strategySafeUnion).tag(FirstSyncStrategy.safeUnion)
+                        ForEach(app.visibleSources, id: \.self) { src in
+                            Text(app.t.strategyMaster(src.displayName)).tag(FirstSyncStrategy.master(src))
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .frame(maxWidth: 230)
+                }
+                Text(app.t.strategyExplanation(app.firstSyncStrategy))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
             Divider()
 
@@ -399,7 +421,6 @@ struct SecondaryViews {
         @EnvironmentObject var app: AppState
         @AppStorage("show_menu_bar_icon") private var showMenuBarIcon = true
         @State private var confirmReset = false
-        @State private var selectedMaster: SourceID = .safari
 
         var body: some View {
             Form {
@@ -465,7 +486,10 @@ struct SecondaryViews {
                     LabeledContent(app.t.fullDiskAccess) {
                         Button(app.t.openSystemSettings) { app.openFullDiskAccessSettings() }
                     }
-                    Toggle(app.t.safariICloudKickToggle, isOn: $app.notifySafariICloud)
+                    HStack(spacing: 6) {
+                        Toggle(app.t.safariICloudKickToggle, isOn: $app.notifySafariICloud)
+                        InfoTipButton(text: app.t.tipSafariICloud)
+                    }
                 }
 
                 Section(app.t.storageSection) {
@@ -480,9 +504,9 @@ struct SecondaryViews {
                     LabeledContent(app.t.onboardingLabel) {
                         Button(app.t.openSetupGuide) { app.showOnboarding = true }
                     }
-                    LabeledContent(app.t.mirrorNowLabel) {
+                    LabeledContent {
                         HStack(spacing: 8) {
-                            Picker("", selection: $selectedMaster) {
+                            Picker("", selection: $app.preferredMaster) {
                                 ForEach(app.visibleSources, id: \.self) { src in
                                     Text(src.displayName).tag(src)
                                 }
@@ -490,13 +514,23 @@ struct SecondaryViews {
                             .labelsHidden()
                             .frame(width: 110)
                             Button(app.t.mirrorNowButton) {
-                                Task { await app.mirrorFromMaster(selectedMaster) }
+                                Task { await app.mirrorFromMaster(app.preferredMaster) }
                             }
                             .disabled(app.isBusy || app.readySources.count < 2)
                         }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Text(app.t.mirrorNowLabel)
+                            InfoTipButton(text: app.t.tipMirrorMaster)
+                        }
                     }
-                    LabeledContent(app.t.syncStateLabel) {
+                    LabeledContent {
                         Button(app.t.resetSyncState, role: .destructive) { confirmReset = true }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Text(app.t.syncStateLabel)
+                            InfoTipButton(text: app.t.tipResetSyncState)
+                        }
                     }
                 }
 
@@ -565,6 +599,32 @@ struct SecondaryViews {
                     .foregroundStyle(.orange)
                     .lineLimit(1)
             }
+        }
+    }
+}
+
+/// Subtle info icon showing a hover tooltip and a clean macOS popover on click.
+private struct InfoTipButton: View {
+    let text: String
+    @State private var isPresented = false
+
+    var body: some View {
+        Button {
+            isPresented.toggle()
+        } label: {
+            Image(systemName: "info.circle")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .buttonStyle(.plain)
+        .help(text)
+        .popover(isPresented: $isPresented, arrowEdge: .trailing) {
+            Text(text)
+                .font(.caption)
+                .foregroundStyle(.primary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(width: 260, alignment: .leading)
+                .padding(12)
         }
     }
 }

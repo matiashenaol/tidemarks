@@ -12,7 +12,16 @@
       background: #f8fafc;
       color: #0f172a;
     }
+    .header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .row { display: flex; align-items: center; gap: 10px; }
+    .lang-btn {
+      flex: 0 0 auto;
+      padding: 3px 7px;
+      font-size: 10px;
+      font-weight: 600;
+      border-radius: 6px;
+      color: #334155;
+    }
     .dot { width: 10px; height: 10px; border-radius: 50%; background: #94a3b8; flex-shrink: 0; }
     .dot.ok { background: #10b981; }
     .dot.err { background: #f59e0b; }
@@ -44,12 +53,15 @@
   </style>
 </head>
 <body>
-  <div class="row">
-    <div id="dot" class="dot"></div>
-    <div>
-      <h1>Tidemarks Bridge</h1>
-      <div id="status" style="font-size: 12px; color: #334155;">...</div>
+  <div class="header">
+    <div class="row">
+      <div id="dot" class="dot"></div>
+      <div>
+        <h1>Tidemarks Bridge</h1>
+        <div id="status" style="font-size: 12px; color: #334155;">...</div>
+      </div>
     </div>
+    <button id="langToggle" class="lang-btn" title="Language / Idioma">EN / ES</button>
   </div>
   <p id="detail"></p>
   <div class="actions">

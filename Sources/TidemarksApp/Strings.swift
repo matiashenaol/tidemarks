@@ -93,6 +93,43 @@ struct L10n {
         s("Open \(browser) with the Tidemarks Bridge extension installed.",
           "Abre \(browser) con la extensión Tidemarks Bridge instalada.")
     }
+    func browserClosedDetail(_ browser: String) -> String {
+        s("\(browser) is closed. Open it to sync via the official bookmarks API.",
+          "\(browser) está cerrado. Ábrelo para sincronizar de forma segura.")
+    }
+    func openBrowserBtn(_ browser: String) -> String {
+        s("Open \(browser)", "Abrir \(browser)")
+    }
+    func outdatedExtensionNotice(_ browsers: String) -> String {
+        s("Update the Tidemarks Bridge extension in \(browsers) to use Tabs and Extensions.",
+          "Actualiza la extensión Tidemarks Bridge en \(browsers) para usar Pestañas y Extensiones.")
+    }
+    var lowPowerModeICloudWarning: String {
+        s("Low Power Mode is enabled on this Mac: macOS may delay Safari iCloud bookmark sync to your iPhone/iPad.",
+          "El modo de bajo consumo está activo en tu Mac: macOS puede retrasar la subida de marcadores de Safari a iCloud en tu iPhone/iPad.")
+    }
+    func strategyExplanation(_ strategy: FirstSyncStrategy) -> String {
+        switch strategy {
+        case .safeUnion:
+            return s("Combines bookmarks from all browsers without deleting anything. After the first sync, all browsers stay synced two-way.",
+                     "Combina los marcadores de todos tus navegadores sin borrar nada. Después de la primera sincronización, todos se sincronizan de igual a igual.")
+        case let .master(src):
+            return s("Makes all other browsers match \(src.displayName) on the first sync (with automatic local backups first). Afterwards, sync is two-way.",
+                     "Hace que los demás navegadores copien exactamente a \(src.displayName) en la primera sincronización (creando respaldos locales antes). Luego sigue siendo bidireccional.")
+        }
+    }
+    var tipResetSyncState: String {
+        s("Tidemarks keeps a local reference snapshot to detect additions and deletions. Resetting it does NOT delete your bookmarks or backups — it simply makes the next sync run like a fresh first sync.",
+          "Tidemarks guarda una foto de referencia local para saber qué agregaste o borraste. Restablecerlo NO borra tus marcadores ni tus respaldos; solo hace que la próxima sincronización empiece desde cero.")
+    }
+    var tipMirrorMaster: String {
+        s("Normal sync is two-way (equal to equal). Use this one-time action if you want all other browsers to copy one chosen browser exactly (local backups are created first).",
+          "La sincronización normal es bidireccional (de igual a igual). Usa este botón puntual si quieres que los demás navegadores copien exactamente a uno elegido (crea respaldos antes).")
+    }
+    var tipSafariICloud: String {
+        s("Wakes up Safari briefly and sends a native macOS Reading List trigger so Apple's iCloud pushes your changes to iPhone and iPad automatically.",
+          "Despierta brevemente a Safari y usa un aviso nativo en Lista de lectura para que iCloud suba tus cambios al iPhone y iPad automáticamente.")
+    }
     var openSystemSettings: String { s("Open System Settings", "Abrir Ajustes del Sistema") }
     var setupExtension: String { s("Setup Extension", "Configurar extensión") }
 
@@ -378,7 +415,7 @@ struct L10n {
     var tabsTitle: String { s("Tab Groups & Handoff", "Grupos de pestañas") }
     var openInLabel: String { s("Target", "Destino") }
     var noTabsTitle: String { s("No Open Tabs Detected", "Sin pestañas detectadas") }
-    var noTabsDesc: String { s("Open tabs in Safari or a connected Chromium browser (with extension v2.0), then click Refresh.", "Abre pestañas en Safari o un navegador Chromium conectado (con extensión v2.0) y pulsa Actualizar.") }
+    var noTabsDesc: String { s("Open tabs in Safari or a connected Chromium browser, then click Refresh. Update the Tidemarks Bridge extension if your browser does not appear.", "Abre pestañas en Safari o un navegador Chromium conectado y pulsa Actualizar. Si no aparecen, actualiza la extensión Tidemarks Bridge.") }
     var openTabsSection: String { s("Currently Open Tabs", "Pestañas abiertas ahora") }
     var savedTabGroupsSection: String { s("Saved Tab Groups", "Grupos de pestañas guardados") }
     var tabGroupNamePlaceholder: String { s("Group name (e.g. Research)", "Nombre del grupo (ej. Trabajo)") }
@@ -389,7 +426,7 @@ struct L10n {
     var extensionsTitle: String { s("Chromium Extensions", "Extensiones Chromium") }
     var extensionsSubtitle: String { s("Compare extensions across Chrome, Brave, Edge, Vivaldi, Arc, and Opera and install missing ones in 1 click.", "Compara tus extensiones entre navegadores Chromium e instala las que falten en 1 clic.") }
     var noExtensionsTitle: String { s("No Extensions Loaded", "Sin extensiones cargadas") }
-    var noExtensionsDesc: String { s("Connect at least one Chromium browser with Tidemarks Bridge v2.0 and click Refresh.", "Conecta al menos un navegador Chromium con Tidemarks Bridge v2.0 y pulsa Actualizar.") }
+    var noExtensionsDesc: String { s("Connect at least one Chromium browser with the updated Tidemarks Bridge extension and click Refresh.", "Conecta al menos un navegador Chromium con la extensión Tidemarks Bridge actualizada y pulsa Actualizar.") }
     var installedInLabel: String { s("Installed in", "Instalada en") }
     var syncedLabel: String { s("Synced", "Sincronizada") }
     func installInBrowser(_ b: String) -> String { s("Install in \(b)", "Instalar en \(b)") }

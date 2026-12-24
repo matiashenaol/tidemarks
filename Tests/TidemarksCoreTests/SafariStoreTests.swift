@@ -206,4 +206,64 @@ struct SafariStoreTests {
         #expect(changes.contains { ($0["BookmarkUUID"] as? String) == "BM-UUID-1001" && ($0["IsMove"] as? Bool) == true })
         #expect(changes.contains { ($0["BookmarkUUID"] as? String) == "BM-UUID-1002" && ($0["Type"] as? String) == "Delete" && ($0["BookmarkServerID"] as? String) == "srv-bm-1002" })
     }
+
+    @Test("Prunes previous Tidemarks sync ping items and stale Sync.Changes entries while preserving real Reading List")
+    func prunesSyncPingsAndStaleChanges() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("tidemarks-safari-prune-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let plistURL = dir.appendingPathComponent("Bookmarks.plist")
+        try writeRealisticFixture(to: plistURL)
+
+        // Inject a previous Tidemarks Reading List sync ping (with ServerID) + a stale Add entry for a missing UUID
+        let data = try Data(contentsOf: plistURL)
+        var raw = try PropertyListSerialization.propertyList(from: data, options: [], format: nil) as! [String: Any]
+        var sections = raw["Children"] as! [[String: Any]]
+        if let rlIdx = sections.firstIndex(where: { ($0["Title"] as? String) == "com.apple.ReadingList" }) {
+            var rlChildren = sections[rlIdx]["Children"] as! [[String: Any]]
+            rlChildren.append([
+                "WebBookmarkType": "WebBookmarkTypeLeaf",
+                "WebBookmarkUUID": "PING-UUID-0001",
+                "URLString": "\(SafariStore.syncPingURLPrefix)deadbeef",
+                "URIDictionary": ["title": "Tidemarks"],
+                "Sync": ["ServerID": "srv-ping-0001"],
+            ])
+            sections[rlIdx]["Children"] = rlChildren
+        }
+        raw["Children"] = sections
+        var syncDict = raw["Sync"] as! [String: Any]
+        syncDict["Changes"] = [
+            [
+                "BookmarkType": "Folder",
+                "BookmarkUUID": "GHOST-UUID-MISSING",
+                "Token": "TOK-STALE",
+                "Type": "Add",
+            ],
+        ]
+        raw["Sync"] = syncDict
+        let modified = try PropertyListSerialization.data(fromPropertyList: raw, format: .binary, options: 0)
+        try modified.write(to: plistURL, options: .atomic)
+
+        let safari = SafariStore(plistURL: plistURL, notifyCloudSyncAgent: false, isRunning: { false })
+        _ = try await safari.apply(ops: [
+            .create(ref: "n1", parent: .native("BAR-UUID-0002"), index: 0, kind: .bookmark, title: "Clean", url: "https://clean.example.test"),
+        ])
+
+        let afterData = try Data(contentsOf: plistURL)
+        let afterObj = try PropertyListSerialization.propertyList(from: afterData, options: [], format: nil) as! [String: Any]
+        let afterSections = afterObj["Children"] as! [[String: Any]]
+        let rl = try #require(afterSections.first { ($0["Title"] as? String) == "com.apple.ReadingList" })
+        let rlItems = rl["Children"] as! [[String: Any]]
+        // Real Reading List item kept, ping item removed
+        #expect(rlItems.count == 1)
+        #expect((rlItems[0]["WebBookmarkUUID"] as? String) == "RL-ITEM-1")
+
+        let afterSync = try #require(afterObj["Sync"] as? [String: Any])
+        let afterChanges = try #require(afterSync["Changes"] as? [[String: Any]])
+        // Stale Add pruned
+        #expect(!afterChanges.contains { ($0["BookmarkUUID"] as? String) == "GHOST-UUID-MISSING" })
+        // Delete queued for synced ping item so iCloud deletes it on iPhone/iPad
+        #expect(afterChanges.contains { ($0["BookmarkUUID"] as? String) == "PING-UUID-0001" && ($0["Type"] as? String) == "Delete" && ($0["BookmarkServerID"] as? String) == "srv-ping-0001" })
+    }
 }

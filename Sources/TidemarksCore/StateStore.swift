@@ -84,6 +84,7 @@ public enum StateStoreError: LocalizedError {
 public final class StateStore {
     public let databaseURL: URL
     private var db: OpaquePointer?
+    private let lock = NSRecursiveLock()
     private let encoder: JSONEncoder
     private let decoder: JSONDecoder
 
@@ -104,16 +105,20 @@ public final class StateStore {
         dec.dateDecodingStrategy = .iso8601
         self.decoder = dec
 
-        if sqlite3_open(databaseURL.path, &db) != SQLITE_OK {
+        let flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX
+        if sqlite3_open_v2(databaseURL.path, &db, flags, nil) != SQLITE_OK {
             let msg = db.flatMap { String(cString: sqlite3_errmsg($0)) } ?? "unknown"
             throw StateStoreError.openFailed(msg)
         }
+        try exec("PRAGMA busy_timeout = 5000;")
         try exec("PRAGMA journal_mode = WAL;")
         try exec("PRAGMA foreign_keys = ON;")
         try migrate()
     }
 
     deinit {
+        lock.lock()
+        defer { lock.unlock() }
         if let db { sqlite3_close(db) }
     }
 
@@ -167,6 +172,8 @@ public final class StateStore {
     // MARK: - Identity Maps
 
     public func loadIdentityMap(for source: SourceID) throws -> IdentityMap {
+        lock.lock()
+        defer { lock.unlock() }
         var map = IdentityMap()
         let sql = "SELECT tid, native_id FROM identity_maps WHERE source = ?;"
         var stmt: OpaquePointer?
@@ -184,6 +191,8 @@ public final class StateStore {
     }
 
     public func saveIdentityMap(_ map: IdentityMap, for source: SourceID) throws {
+        lock.lock()
+        defer { lock.unlock() }
         try inTransaction {
             try self.deleteRows(sql: "DELETE FROM identity_maps WHERE source = ?;", arg: source.rawValue)
             let sql = "INSERT INTO identity_maps (source, tid, native_id) VALUES (?, ?, ?);"
@@ -207,6 +216,8 @@ public final class StateStore {
     // MARK: - History
 
     public func appendHistory(_ entry: SyncHistoryEntry) throws {
+        lock.lock()
+        defer { lock.unlock() }
         let data = try encoder.encode(entry)
         let json = String(decoding: data, as: UTF8.self)
         let sql = "INSERT OR REPLACE INTO sync_history (id, completed_at, payload) VALUES (?, ?, ?);"
@@ -222,6 +233,8 @@ public final class StateStore {
     }
 
     public func loadHistory(limit: Int = 50) throws -> [SyncHistoryEntry] {
+        lock.lock()
+        defer { lock.unlock() }
         let sql = "SELECT payload FROM sync_history ORDER BY completed_at DESC LIMIT ?;"
         var stmt: OpaquePointer?
         guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
@@ -242,6 +255,8 @@ public final class StateStore {
 
     public func recordConflicts(_ conflicts: [SyncConflict]) throws {
         guard !conflicts.isEmpty else { return }
+        lock.lock()
+        defer { lock.unlock() }
         try inTransaction {
             let sql = "INSERT OR REPLACE INTO conflicts (id, tid, severity, resolved, detected_at, payload) VALUES (?, ?, ?, ?, ?, ?);"
             var stmt: OpaquePointer?
@@ -266,6 +281,8 @@ public final class StateStore {
     }
 
     public func loadConflicts(includeResolved: Bool = true) throws -> [SyncConflict] {
+        lock.lock()
+        defer { lock.unlock() }
         let sql = includeResolved
             ? "SELECT payload FROM conflicts ORDER BY detected_at DESC;"
             : "SELECT payload FROM conflicts WHERE resolved = 0 ORDER BY detected_at DESC;"
@@ -284,6 +301,8 @@ public final class StateStore {
     }
 
     public func markConflictResolved(id: String, resolution: String) throws {
+        lock.lock()
+        defer { lock.unlock() }
         let all = try loadConflicts(includeResolved: true)
         guard var conflict = all.first(where: { $0.id == id }) else { return }
         conflict.severity = .resolved
@@ -303,6 +322,8 @@ public final class StateStore {
     // MARK: - Backups
 
     public func recordBackup(_ backup: BackupRecord) throws {
+        lock.lock()
+        defer { lock.unlock() }
         let data = try encoder.encode(backup)
         let sql = "INSERT OR REPLACE INTO backups (id, source, created_at, payload) VALUES (?, ?, ?, ?);"
         var stmt: OpaquePointer?
@@ -318,6 +339,8 @@ public final class StateStore {
     }
 
     public func loadBackups(limit: Int = 100) throws -> [BackupRecord] {
+        lock.lock()
+        defer { lock.unlock() }
         let sql = "SELECT payload FROM backups ORDER BY created_at DESC LIMIT ?;"
         var stmt: OpaquePointer?
         guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
@@ -337,6 +360,8 @@ public final class StateStore {
     // MARK: - Settings KV
 
     public func getKV(_ key: String) throws -> String? {
+        lock.lock()
+        defer { lock.unlock() }
         let sql = "SELECT value FROM kv WHERE key = ?;"
         var stmt: OpaquePointer?
         guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
@@ -351,6 +376,8 @@ public final class StateStore {
     }
 
     public func setKV(_ key: String, _ value: String) throws {
+        lock.lock()
+        defer { lock.unlock() }
         let sql = "INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?);"
         var stmt: OpaquePointer?
         guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
@@ -364,6 +391,8 @@ public final class StateStore {
 
     /// Resets sync state (base tree & identity maps) while keeping backups intact.
     public func resetSyncState() throws {
+        lock.lock()
+        defer { lock.unlock() }
         try inTransaction {
             try self.exec("DELETE FROM identity_maps;")
             try self.exec("DELETE FROM kv WHERE key = 'base_tree';")

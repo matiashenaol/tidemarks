@@ -95,6 +95,17 @@ struct TabsHandoffView: View {
                 .disabled(app.isBusy)
             }
 
+            if !app.outdatedExtensionBrowsers.isEmpty {
+                HStack(spacing: 8) {
+                    Image(systemName: "info.circle.fill").foregroundStyle(.orange)
+                    Text(app.t.outdatedExtensionNotice(app.outdatedExtensionBrowsers.map(\.displayName).joined(separator: ", ")))
+                        .font(.caption)
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+            }
+
             if app.openTabs.isEmpty && app.savedTabGroups.isEmpty {
                 ContentUnavailableView(
                     app.t.noTabsTitle,
@@ -230,6 +241,17 @@ struct ExtensionsSyncView: View {
                 }
                 .buttonStyle(.bordered)
                 .disabled(app.isBusy)
+            }
+
+            if !app.outdatedExtensionBrowsers.isEmpty {
+                HStack(spacing: 8) {
+                    Image(systemName: "info.circle.fill").foregroundStyle(.orange)
+                    Text(app.t.outdatedExtensionNotice(app.outdatedExtensionBrowsers.map(\.displayName).joined(separator: ", ")))
+                        .font(.caption)
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
             }
 
             if grouped.isEmpty {

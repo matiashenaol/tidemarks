@@ -1,30 +1,55 @@
-const msg = (key, fallback) => {
-  try {
-    return chrome.i18n.getMessage(key) || fallback;
-  } catch (_) {
-    return fallback;
-  }
+const STRINGS = {
+  en: {
+    connected: "Connected to Tidemarks",
+    connectedDetail: "Ready to sync bookmarks locally via the official bookmarks API.",
+    waiting: "Waiting for Tidemarks app",
+    waitingDetail: "Open the Tidemarks macOS app to connect.",
+    syncNow: "Sync Now",
+    syncSent: "Sync requested...",
+    reconnect: "Reconnect",
+    support: "♥ Support Tidemarks",
+  },
+  es: {
+    connected: "Conectado con Tidemarks",
+    connectedDetail: "Listo para sincronizar marcadores localmente con la API oficial.",
+    waiting: "Esperando la app Tidemarks",
+    waitingDetail: "Abre la app Tidemarks en macOS para conectar.",
+    syncNow: "Sincronizar",
+    syncSent: "Sincronizando...",
+    reconnect: "Reconectar",
+    support: "♥ Apoyar Tidemarks",
+  },
 };
 
-const T = {
-  connected: msg("connected", "Connected to Tidemarks"),
-  connectedDetail: msg("connectedDetail", "Ready to sync bookmarks locally via the official bookmarks API."),
-  waiting: msg("waiting", "Waiting for Tidemarks app"),
-  waitingDetail: msg("waitingDetail", "Open the Tidemarks macOS app to connect."),
-  syncNow: msg("syncNow", "Sync Now"),
-  syncSent: msg("syncSent", "Sync requested..."),
-  reconnect: msg("reconnect", "Reconnect"),
-  support: msg("support", "♥ Support Tidemarks"),
-};
+function detectDefaultLang() {
+  try {
+    const ui = (chrome.i18n.getUILanguage() || "en").toLowerCase();
+    return ui.startsWith("es") ? "es" : "en";
+  } catch (_) {
+    return "en";
+  }
+}
+
+let currentLang = localStorage.getItem("tidemarks_lang") || detectDefaultLang();
+let lastStatusRes = null;
 
 const syncBtn = document.getElementById("syncNow");
 const reconnectBtn = document.getElementById("reconnect");
 const supportLink = document.getElementById("supportLink");
-syncBtn.textContent = T.syncNow;
-reconnectBtn.textContent = T.reconnect;
-supportLink.textContent = T.support;
+const langToggle = document.getElementById("langToggle");
+
+function applyLanguage() {
+  const T = STRINGS[currentLang] || STRINGS.en;
+  syncBtn.textContent = T.syncNow;
+  reconnectBtn.textContent = T.reconnect;
+  supportLink.textContent = T.support;
+  langToggle.textContent = currentLang === "es" ? "EN" : "ES";
+  if (lastStatusRes) render(lastStatusRes);
+}
 
 function render(res) {
+  lastStatusRes = res;
+  const T = STRINGS[currentLang] || STRINGS.en;
   const dot = document.getElementById("dot");
   const status = document.getElementById("status");
   const detail = document.getElementById("detail");
@@ -43,18 +68,26 @@ function render(res) {
   }
 }
 
+applyLanguage();
 chrome.runtime.sendMessage({ type: "status" }, render);
+
+langToggle.addEventListener("click", () => {
+  currentLang = currentLang === "es" ? "en" : "es";
+  localStorage.setItem("tidemarks_lang", currentLang);
+  applyLanguage();
+});
 
 reconnectBtn.addEventListener("click", () => {
   chrome.runtime.sendMessage({ type: "reconnect" }, render);
 });
 
 syncBtn.addEventListener("click", () => {
+  const T = STRINGS[currentLang] || STRINGS.en;
   syncBtn.disabled = true;
   syncBtn.textContent = T.syncSent;
   chrome.runtime.sendMessage({ type: "syncNow" }, () => {
     setTimeout(() => {
-      syncBtn.textContent = T.syncNow;
+      syncBtn.textContent = (STRINGS[currentLang] || STRINGS.en).syncNow;
       syncBtn.disabled = false;
     }, 1500);
   });

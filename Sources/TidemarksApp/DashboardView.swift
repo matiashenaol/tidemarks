@@ -14,6 +14,22 @@ struct DashboardView: View {
                 if let banner = app.statusBanner {
                     statusBannerView(isError: banner.isError, message: banner.message)
                 }
+                if app.isLowPowerModeEnabled && app.notifySafariICloud {
+                    HStack(spacing: 10) {
+                        Image(systemName: "battery.25percent")
+                            .foregroundStyle(.orange)
+                        Text(app.t.lowPowerModeICloudWarning)
+                            .font(.caption)
+                            .foregroundStyle(.primary)
+                        Spacer()
+                    }
+                    .padding(11)
+                    .background(Color.orange.opacity(0.11), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .stroke(Color.orange.opacity(0.25), lineWidth: 1)
+                    )
+                }
                 browsersGrid
                 if let plan = app.currentPlan {
                     planPreviewCard(plan)
@@ -370,14 +386,6 @@ struct BrowserCardView: View {
                     HStack(spacing: 5) {
                         Text(source.displayName)
                             .font(.headline)
-                        if source == .safari {
-                            Text("Exp.")
-                                .font(.caption2.weight(.semibold))
-                                .padding(.horizontal, 5)
-                                .padding(.vertical, 1)
-                                .background(Color.orange.opacity(0.15), in: Capsule())
-                                .foregroundStyle(.orange)
-                        }
                     }
                     HStack(spacing: 5) {
                         Circle()
@@ -459,16 +467,25 @@ struct BrowserCardView: View {
             }
 
         case .extensionNotConnected:
+            let running = AppState.isBrowserRunning(source)
             VStack(alignment: .leading, spacing: 6) {
-                Text(app.t.extensionNotConnectedDetail(source.displayName))
+                Text(running ? app.t.extensionNotConnectedDetail(source.displayName) : app.t.browserClosedDetail(source.displayName))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
-                Button(app.t.installFromChromeStoreBtn) {
-                    app.openChromeWebStore(in: source)
+                if running {
+                    Button(app.t.installFromChromeStoreBtn) {
+                        app.openChromeWebStore(in: source)
+                    }
+                    .buttonStyle(.link)
+                    .font(.caption)
+                } else {
+                    Button(app.t.openBrowserBtn(source.displayName)) {
+                        app.openBrowserApp(source)
+                    }
+                    .buttonStyle(.link)
+                    .font(.caption)
                 }
-                .buttonStyle(.link)
-                .font(.caption)
             }
 
         case let .error(msg):

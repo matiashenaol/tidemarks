@@ -53,8 +53,14 @@ final class AppState: ObservableObject {
     @Published var openTabs: [BrowserTab] = []
     @Published var savedTabGroups: [SavedTabGroup] = []
     @Published var chromiumExtensions: [ChromiumExtensionInfo] = []
+    @Published var isLowPowerModeEnabled: Bool = ProcessInfo.processInfo.isLowPowerModeEnabled
     @Published var showQuickSearch = false
     @Published var firstSyncStrategy: FirstSyncStrategy = .safeUnion
+    @Published var preferredMaster: SourceID = .chrome {
+        didSet {
+            try? store.setKV("preferred_master", preferredMaster.rawValue)
+        }
+    }
     @Published var hasCompletedFirstSync = false
 
     // v2.0 User-configurable feature toggles
@@ -117,6 +123,9 @@ final class AppState: ObservableObject {
 
     private var autoSyncTask: Task<Void, Never>?
     private var safariObservers: [NSObjectProtocol] = []
+    private var powerStateObserver: NSObjectProtocol?
+    private var isTriggeringSafariICloudSync = false
+    private var isQuitAndSyncInProgress = false
 
     let store: StateStore
     let engine: SyncEngine
@@ -155,6 +164,7 @@ final class AppState: ObservableObject {
         }
         bridgeServer.onBookmarksChanged = { [weak self] _ in
             Task { @MainActor in
+                await self?.refreshStatus()
                 await self?.runAutoSyncTick()
             }
         }
@@ -162,7 +172,7 @@ final class AppState: ObservableObject {
             Task { @MainActor in
                 guard let self else { return }
                 if (try? self.store.loadBaseTree()) != nil {
-                    await self.runAutoSyncTick()
+                    _ = await self.runSyncCycle(userInitiated: true)
                 } else {
                     await self.prepareSync()
                 }
@@ -196,6 +206,9 @@ final class AppState: ObservableObject {
             self.notifySafariICloud = (v == "1")
             self.safariSource.notifyCloudSyncAgent = self.notifySafariICloud
         }
+        if let v = try? store.getKV("preferred_master"), let savedMaster = SourceID(rawValue: v) {
+            self.preferredMaster = savedMaster
+        }
         if let savedMenuBar = try? store.getKV("keep_in_menu_bar") {
             self.keepInMenuBar = (savedMenuBar == "1")
         } else {
@@ -209,15 +222,31 @@ final class AppState: ObservableObject {
         self.nativeBridgeInstalled = NativeMessagingInstaller.isInstalled(for: .chrome) || NativeMessagingInstaller.isInstalled(for: .brave)
 
         reloadStoredData()
+        self.safariSource.onCloudChangesWritten = { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.markSafariICloudSyncPending()
+            }
+        }
         Task {
             await refreshStatus()
             // Automatically push any previously unsynced local Safari bookmarks up to iCloud/iPhone
             if self.notifySafariICloud && !SafariStore.isSafariRunning() {
                 _ = try? self.safariSource.enqueuePendingICloudUploadsIfNeeded()
+            } else if self.notifySafariICloud && SafariStore.isSafariRunning() {
+                await self.flushPendingSafariICloudSyncIfNeeded(launchSafariHiddenIfClosed: false)
             }
         }
         restartAutoSyncTimer()
         setupSafariLifecycleObservers()
+        powerStateObserver = NotificationCenter.default.addObserver(
+            forName: Notification.Name.NSProcessInfoPowerStateDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.isLowPowerModeEnabled = ProcessInfo.processInfo.isLowPowerModeEnabled
+            }
+        }
         if autoCheckUpdates {
             Task { await checkForUpdates(silent: true) }
         }
@@ -408,11 +437,17 @@ final class AppState: ObservableObject {
         defer { isBusy = false }
 
         let sourcesForPlan = allSources.filter { plan.sources.contains($0.id) }
+        let safariHasOps = !(plan.opsBySource[.safari] ?? []).isEmpty
         do {
             let outcome = try await engine.apply(plan: plan, sources: sourcesForPlan, confirmMassDelete: confirmMassDelete, filter: currentSyncFilter)
             self.currentPlan = nil
             reloadStoredData()
             await refreshStatus()
+
+            if safariHasOps && notifySafariICloud {
+                markSafariICloudSyncPending()
+                await flushPendingSafariICloudSyncIfNeeded(launchSafariHiddenIfClosed: true)
+            }
 
             let ops = outcome.historyEntry.totalOperations
             let unresolved = outcome.historyEntry.conflictsUnresolved
@@ -453,36 +488,68 @@ final class AppState: ObservableObject {
     func runAutoSyncTick() async {
         // Never interrupt a manual sync or an unconfirmed plan preview
         guard autoSyncEnabled, !isBusy, currentPlan == nil else { return }
+        _ = await runSyncCycle(userInitiated: false)
+    }
+
+    /// Runs a full plan+apply sync cycle. When `userInitiated` is true (e.g. "Quit Safari & Sync"
+    /// or extension "Sync Now"), it runs even if Auto-Sync is off and reports status clearly.
+    /// Returns `true` if sync completed (or already in sync), `false` if paused for confirmation or blocked.
+    @discardableResult
+    func runSyncCycle(userInitiated: Bool) async -> Bool {
+        guard !isBusy else { return false }
         // Require at least one manual first sync so initial union is always user-reviewed
-        guard (try? store.loadBaseTree()) != nil else { return }
+        guard (try? store.loadBaseTree()) != nil else { return false }
+
+        if userInitiated {
+            currentPlan = nil
+            statusBanner = nil
+        }
 
         await refreshStatus()
         let ready = readySources
-        guard ready.count >= 2 else { return }
+        guard ready.count >= 2 else {
+            if userInitiated {
+                statusBanner = (true, t.needTwoBrowsers)
+            }
+            return false
+        }
 
         isBusy = true
         defer { isBusy = false }
 
         do {
             let plan = try await engine.plan(sources: ready, filter: currentSyncFilter)
-            guard plan.hasChanges || !plan.conflicts.isEmpty else { return }
+            guard plan.hasChanges || !plan.conflicts.isEmpty else {
+                if userInitiated {
+                    statusBanner = (false, t.alreadyInSync)
+                }
+                return true
+            }
 
             if plan.requiresMassDeleteConfirmation {
                 // Pause and surface preview card for manual confirmation
                 self.currentPlan = plan
                 self.statusBanner = (true, t.autoSyncMassDeletePaused)
-                return
+                return false
             }
 
+            let safariHasOps = !(plan.opsBySource[.safari] ?? []).isEmpty
             let outcome = try await engine.apply(plan: plan, sources: ready, confirmMassDelete: false, filter: currentSyncFilter)
             reloadStoredData()
             await refreshStatus()
+            if safariHasOps && notifySafariICloud {
+                markSafariICloudSyncPending()
+            }
             let ops = outcome.historyEntry.totalOperations
             if ops > 0 {
                 statusBanner = (false, "\(t.syncNow): \(t.changesCount(ops))")
             }
+            return true
         } catch {
-            // Silent on transient errors (e.g. Safari open); user sees status on browser card
+            if userInitiated {
+                statusBanner = (true, error.localizedDescription)
+            }
+            return false
         }
     }
 
@@ -527,7 +594,7 @@ final class AppState: ObservableObject {
             Task { @MainActor [weak self] in
                 // Give Safari 1.5s to finish flushing Bookmarks.plist to disk
                 try? await Task.sleep(nanoseconds: 1_500_000_000)
-                guard let self else { return }
+                guard let self, !self.isQuitAndSyncInProgress else { return }
                 await self.refreshStatus()
                 await self.runAutoSyncTick()
             }
@@ -542,14 +609,50 @@ final class AppState: ObservableObject {
                   app.bundleIdentifier == SourceID.safari.bundleIdentifier else { return }
             Task { @MainActor [weak self] in
                 await self?.refreshStatus()
+                await self?.flushPendingSafariICloudSyncIfNeeded(launchSafariHiddenIfClosed: false)
             }
         }
 
         safariObservers = [termObs, launchObs]
     }
 
+    private func markSafariICloudSyncPending() {
+        guard notifySafariICloud else { return }
+        try? store.setKV("safari_icloud_sync_pending", "1")
+    }
+
+    /// Triggers Safari's own entitled `SafariBookmarksSyncAgent` upload (`User Did Update Database`)
+    /// once per Safari write via AppKit's `NSSharingService(named: .addToSafariReadingList)`.
+    func flushPendingSafariICloudSyncIfNeeded(launchSafariHiddenIfClosed: Bool) async {
+        guard notifySafariICloud, !isTriggeringSafariICloudSync else { return }
+        guard (try? store.getKV("safari_icloud_sync_pending")) == "1" else { return }
+
+        if SafariStore.isSafariRunning() {
+            isTriggeringSafariICloudSync = true
+            try? store.setKV("safari_icloud_sync_pending", "0")
+            defer { isTriggeringSafariICloudSync = false }
+            // Give Safari time to finish loading Bookmarks.plist into memory if it just launched
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            guard SafariStore.isSafariRunning() else {
+                try? store.setKV("safari_icloud_sync_pending", "1")
+                return
+            }
+            SafariStore.triggerICloudSyncViaReadingList()
+        } else if launchSafariHiddenIfClosed {
+            if let safariURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: SourceID.safari.bundleIdentifier) {
+                let config = NSWorkspace.OpenConfiguration()
+                config.activates = false
+                config.hides = true
+                _ = try? await NSWorkspace.shared.openApplication(at: safariURL, configuration: config)
+            }
+        }
+    }
+
     func quitSafariSyncAndReopen() async {
         guard !isBusy else { return }
+        isQuitAndSyncInProgress = true
+        defer { isQuitAndSyncInProgress = false }
+
         let safariApps = NSRunningApplication.runningApplications(withBundleIdentifier: SourceID.safari.bundleIdentifier)
         for s in safariApps {
             s.terminate()
@@ -565,23 +668,53 @@ final class AppState: ObservableObject {
         if !SafariStore.isSafariRunning() {
             safariSource.reopenHandledByCaller = true
             defer { safariSource.reopenHandledByCaller = false }
+            var shouldReopen = true
             if (try? store.loadBaseTree()) != nil {
-                await runAutoSyncTick()
+                shouldReopen = await runSyncCycle(userInitiated: true)
             } else {
                 await prepareSync()
+                shouldReopen = (currentPlan == nil)
             }
-            if notifySafariICloud {
-                _ = try? safariSource.enqueuePendingICloudUploadsIfNeeded()
-            }
-            if let safariURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: SourceID.safari.bundleIdentifier) {
-                let config = NSWorkspace.OpenConfiguration()
-                config.activates = false
-                _ = try? await NSWorkspace.shared.openApplication(at: safariURL, configuration: config)
+            if shouldReopen {
+                if notifySafariICloud {
+                    _ = try? safariSource.enqueuePendingICloudUploadsIfNeeded()
+                }
+                if let safariURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: SourceID.safari.bundleIdentifier) {
+                    let config = NSWorkspace.OpenConfiguration()
+                    config.activates = false
+                    _ = try? await NSWorkspace.shared.openApplication(at: safariURL, configuration: config)
+                    await flushPendingSafariICloudSyncIfNeeded(launchSafariHiddenIfClosed: false)
+                }
             }
         }
     }
 
     // MARK: - System & Integration Helpers
+
+    static func isBrowserRunning(_ source: SourceID) -> Bool {
+        !NSRunningApplication.runningApplications(withBundleIdentifier: source.bundleIdentifier).isEmpty
+    }
+
+    /// Connected Chromium browsers still running extension v1.0.0 (bookmarks only, without tabs/management permissions).
+    var outdatedExtensionBrowsers: [SourceID] {
+        readySources.map(\.id).filter { sid in
+            guard sid != .safari else { return false }
+            let ver = bridgeServer.clientInfo(for: sid)?.extensionVersion ?? "1.0.0"
+            return ver == "1.0.0" || ver.hasPrefix("1.0.")
+        }
+    }
+
+    func openBrowserApp(_ source: SourceID) {
+        guard let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: source.bundleIdentifier) else { return }
+        let config = NSWorkspace.OpenConfiguration()
+        config.activates = true
+        NSWorkspace.shared.openApplication(at: appURL, configuration: config) { _, _ in
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                await self?.refreshStatus()
+            }
+        }
+    }
 
     static let chromeWebStoreURL = URL(string: "https://chromewebstore.google.com/detail/tidemarks-bridge/johhmhdmhmjoinhfenonfkmadnphefbb")!
     static let supportURL = URL(string: "https://buy.polar.sh/polar_cl_maLxVPh5NOD1UNKFMwbmtbJoItJv12dW4c7rG12hxRp")!
