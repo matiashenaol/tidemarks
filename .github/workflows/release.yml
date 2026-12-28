@@ -94,3 +94,21 @@ jobs:
           files: |
             release/Tidemarks-*.dmg
             release/tidemarks-chrome-store-*.zip
+
+      - name: Update Homebrew Tap Cask automatically
+        if: startsWith(github.ref, 'refs/tags/v') && env.HOMEBREW_TAP_TOKEN != ''
+        env:
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          git clone "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/matiashenaol/homebrew-tidemarks.git" /tmp/homebrew-tap
+          cp Casks/tidemarks.rb /tmp/homebrew-tap/Casks/tidemarks.rb
+          sed -i '' "s/version \".*\"/version \"${VERSION}\"/" /tmp/homebrew-tap/Casks/tidemarks.rb
+          cd /tmp/homebrew-tap
+          git config user.name "Tidemarks"
+          git config user.email "matiashenaol@users.noreply.github.com"
+          if ! git diff --quiet; then
+            git add Casks/tidemarks.rb
+            git commit -m "Update Tidemarks Homebrew Cask to v${VERSION}"
+            git push origin main
+          fi
