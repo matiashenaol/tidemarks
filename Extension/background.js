@@ -6,6 +6,27 @@ let connected = false;
 let lastError = null;
 let isApplyingRemoteOps = false;
 let changeDebounceTimer = null;
+let reconnectTimer = null;
+
+function scheduleReconnect(delayMs = 3000) {
+  if (reconnectTimer || port) return;
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = null;
+    if (!port) connect();
+  }, delayMs);
+}
+
+function profileLabelFor(browser) {
+  const names = {
+    chrome: "Chrome Profile",
+    brave: "Brave Profile",
+    edge: "Edge Profile",
+    vivaldi: "Vivaldi Profile",
+    arc: "Arc Profile",
+    opera: "Opera Profile",
+  };
+  return names[browser] || "Active Profile";
+}
 
 async function detectBrowser() {
   try {
@@ -45,6 +66,7 @@ function connect() {
     lastError = err ? err.message : "Tidemarks app is not running";
     connected = false;
     port = null;
+    scheduleReconnect(3000);
   });
 
   detectBrowser().then((browser) => {
@@ -52,7 +74,7 @@ function connect() {
     port.postMessage({
       type: "hello",
       browser,
-      profile: browser === "brave" ? "Brave Profile" : "Chrome Profile",
+      profile: profileLabelFor(browser),
       extensionVersion: EXTENSION_VERSION,
     });
   });
@@ -240,6 +262,12 @@ chrome.alarms.onAlarm.addListener((alarm) => {
     }
   }
 });
+
+if (chrome.windows && chrome.windows.onFocusChanged) {
+  chrome.windows.onFocusChanged.addListener(() => {
+    if (!port) connect();
+  });
+}
 
 chrome.alarms.create("tidemarks-keepalive", { periodInMinutes: 0.5 });
 connect();

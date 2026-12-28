@@ -206,7 +206,7 @@ struct ExtensionsSyncView: View {
     }
 
     private var connectedChromium: [SourceID] {
-        app.readySources.map(\.id).filter { $0 != .safari }
+        app.readySources.map(\.id).filter { $0 != .safari && $0 != .firefox }
     }
 
     private var grouped: [GroupedExtension] {

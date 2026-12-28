@@ -8,6 +8,8 @@ public enum NativeMessagingInstaller {
     public static var extensionID = "johhmhdmhmjoinhfenonfkmadnphefbb"
     /// Deterministic local/unpacked Extension ID (from Extension/manifest.json key).
     public static let localDevExtensionID = "ndkhmibhfmefhdkbdidejabihdgfjpnc"
+    /// Official Firefox Add-ons (AMO) Gecko extension ID.
+    public static let firefoxExtensionID = "bridge@tidemarks.app"
 
     public static func manifestURL(for source: SourceID) -> URL? {
         let home = FileManager.default.homeDirectoryForCurrentUser
@@ -16,6 +18,8 @@ public enum NativeMessagingInstaller {
             return home.appendingPathComponent("Library/Application Support/Google/Chrome/NativeMessagingHosts/\(hostName).json")
         case .brave:
             return home.appendingPathComponent("Library/Application Support/BraveSoftware/Brave-Browser/NativeMessagingHosts/\(hostName).json")
+        case .firefox:
+            return home.appendingPathComponent("Library/Application Support/Mozilla/NativeMessagingHosts/\(hostName).json")
         case .edge:
             return home.appendingPathComponent("Library/Application Support/Microsoft Edge/NativeMessagingHosts/\(hostName).json")
         case .vivaldi:
@@ -57,6 +61,24 @@ public enum NativeMessagingInstaller {
             if source == .chrome || source == .brave || FileManager.default.fileExists(atPath: appSupportDir.path) {
                 try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try data.write(to: url, options: .atomic)
+            }
+        }
+
+        // Firefox uses Mozilla's NativeMessagingHosts schema (`allowed_extensions` instead of `allowed_origins`)
+        if let firefoxURL = manifestURL(for: .firefox) {
+            let firefoxAppExists = FileManager.default.fileExists(atPath: "/Applications/Firefox.app")
+            let mozillaDirExists = FileManager.default.fileExists(atPath: firefoxURL.deletingLastPathComponent().deletingLastPathComponent().path)
+            if firefoxAppExists || mozillaDirExists {
+                let ffManifest: [String: Any] = [
+                    "name": hostName,
+                    "description": "Tidemarks local bookmark sync bridge",
+                    "path": bridgeBinaryPath,
+                    "type": "stdio",
+                    "allowed_extensions": [firefoxExtensionID],
+                ]
+                let ffData = try JSONSerialization.data(withJSONObject: ffManifest, options: [.prettyPrinted, .sortedKeys])
+                try FileManager.default.createDirectory(at: firefoxURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try ffData.write(to: firefoxURL, options: .atomic)
             }
         }
     }

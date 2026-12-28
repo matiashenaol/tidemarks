@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1E6FA8"/>
+      <stop offset="55%" stop-color="#0E4A7B"/>
+      <stop offset="100%" stop-color="#07284A"/>
+    </linearGradient>
+    <linearGradient id="ribbon" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#DCEEFF"/>
+    </linearGradient>
+    <linearGradient id="wave" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#5ED3E6" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#22A6C9" stop-opacity="0.95"/>
+    </linearGradient>
+    <filter id="shadow" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="18" stdDeviation="24" flood-color="#021427" flood-opacity="0.38"/>
+    </filter>
+  </defs>
+  <!-- macOS squircle background -->
+  <rect x="64" y="64" width="896" height="896" rx="200" ry="200" fill="url(#bg)"/>
+  <!-- Subtle top highlight -->
+  <rect x="64" y="64" width="896" height="896" rx="200" ry="200" fill="none" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="6"/>
+  <!-- Bookmark ribbon -->
+  <path d="M 328 212 H 696 C 722 212 742 232 742 258 V 786 C 742 806 720 818 702 806 L 512 678 L 322 806 C 304 818 282 806 282 786 V 258 C 282 232 302 212 328 212 Z"
+        fill="url(#ribbon)" filter="url(#shadow)"/>
+  <!-- Twin tide waves inside ribbon (symbolizing synced browsers) -->
+  <path d="M 332 456 C 392 406 452 406 512 456 C 572 506 632 506 692 456"
+        fill="none" stroke="url(#wave)" stroke-width="46" stroke-linecap="round"/>
+  <path d="M 332 556 C 392 506 452 506 512 556 C 572 606 632 606 692 556"
+        fill="none" stroke="#0E4A7B" stroke-opacity="0.28" stroke-width="34" stroke-linecap="round"/>
+</svg>

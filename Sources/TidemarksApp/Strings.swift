@@ -132,6 +132,7 @@ struct L10n {
           "Despierta brevemente a Safari y usa un aviso nativo en Lista de lectura para que iCloud suba tus cambios al iPhone y iPad automáticamente.")
     }
     var openSystemSettings: String { s("Open System Settings", "Abrir Ajustes del Sistema") }
+    var installFromFirefoxAddonsBtn: String { s("Install from Firefox Add-ons", "Instalar desde Firefox Add-ons") }
     var setupExtension: String { s("Setup Extension", "Configurar extensión") }
 
     // MARK: - Sync Action & Preview

@@ -309,6 +309,7 @@ public final class ChromiumBridgeSource: BookmarkSource {
         self.bridge = bridge
         switch id {
         case .brave: self.appPath = "/Applications/Brave Browser.app"
+        case .firefox: self.appPath = "/Applications/Firefox.app"
         case .edge: self.appPath = "/Applications/Microsoft Edge.app"
         case .vivaldi: self.appPath = "/Applications/Vivaldi.app"
         case .arc: self.appPath = "/Applications/Arc.app"

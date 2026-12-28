@@ -133,6 +133,7 @@ final class AppState: ObservableObject {
     let safariSource: SafariStore
     let chromeSource: ChromiumBridgeSource
     let braveSource: ChromiumBridgeSource
+    let firefoxSource: ChromiumBridgeSource
     let edgeSource: ChromiumBridgeSource
     let vivaldiSource: ChromiumBridgeSource
     let arcSource: ChromiumBridgeSource
@@ -151,6 +152,7 @@ final class AppState: ObservableObject {
         self.safariSource = SafariStore()
         self.chromeSource = ChromiumBridgeSource(id: .chrome, bridge: bridgeServer)
         self.braveSource = ChromiumBridgeSource(id: .brave, bridge: bridgeServer)
+        self.firefoxSource = ChromiumBridgeSource(id: .firefox, bridge: bridgeServer)
         self.edgeSource = ChromiumBridgeSource(id: .edge, bridge: bridgeServer)
         self.vivaldiSource = ChromiumBridgeSource(id: .vivaldi, bridge: bridgeServer)
         self.arcSource = ChromiumBridgeSource(id: .arc, bridge: bridgeServer)
@@ -255,7 +257,7 @@ final class AppState: ObservableObject {
     var t: L10n { L10n(language) }
 
     var allSources: [any BookmarkSource] {
-        [safariSource, chromeSource, braveSource, edgeSource, vivaldiSource, arcSource, operaSource, operaGXSource]
+        [safariSource, chromeSource, braveSource, firefoxSource, edgeSource, vivaldiSource, arcSource, operaSource, operaGXSource]
     }
 
     /// Core browsers (Safari, Chrome, Brave) are ALWAYS visible; Edge, Vivaldi, and Arc appear automatically when installed.
@@ -358,7 +360,7 @@ final class AppState: ObservableObject {
 
     func refreshChromiumExtensions() async {
         var collected: [ChromiumExtensionInfo] = []
-        for src in readySources where src.id != .safari {
+        for src in readySources where src.id != .safari && src.id != .firefox {
             if let exts = try? await bridgeServer.getExtensions(source: src.id) {
                 collected.append(contentsOf: exts)
             }
@@ -698,7 +700,7 @@ final class AppState: ObservableObject {
     /// Connected Chromium browsers still running extension v1.0.0 (bookmarks only, without tabs/management permissions).
     var outdatedExtensionBrowsers: [SourceID] {
         readySources.map(\.id).filter { sid in
-            guard sid != .safari else { return false }
+            guard sid != .safari && sid != .firefox else { return false }
             let ver = bridgeServer.clientInfo(for: sid)?.extensionVersion ?? "1.0.0"
             return ver == "1.0.0" || ver.hasPrefix("1.0.")
         }
@@ -717,6 +719,7 @@ final class AppState: ObservableObject {
     }
 
     static let chromeWebStoreURL = URL(string: "https://chromewebstore.google.com/detail/tidemarks-bridge/johhmhdmhmjoinhfenonfkmadnphefbb")!
+    static let firefoxAddonsURL = URL(string: "https://addons.mozilla.org/firefox/addon/tidemarks-bridge/")!
     static let supportURL = URL(string: "https://buy.polar.sh/polar_cl_maLxVPh5NOD1UNKFMwbmtbJoItJv12dW4c7rG12hxRp")!
 
     func openChromeWebStore(in preferredBrowser: SourceID? = nil) {
@@ -724,6 +727,10 @@ final class AppState: ObservableObject {
         try? NativeMessagingInstaller.install(bridgeBinaryPath: resolvedBridgeBinaryPath())
         nativeBridgeInstalled = true
 
+        if preferredBrowser == .firefox {
+            BrowserLauncher.open(urls: [Self.firefoxAddonsURL], in: .firefox)
+            return
+        }
         if let target = preferredBrowser, target != .safari {
             BrowserLauncher.open(urls: [Self.chromeWebStoreURL], in: target)
             return

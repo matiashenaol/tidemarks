@@ -2,13 +2,14 @@ import Foundation
 
 /// A browser Tidemarks can synchronize.
 public enum SourceID: String, Codable, CaseIterable, Sendable, Comparable {
-    case safari, chrome, brave, edge, vivaldi, arc, opera, operaGX = "opera_gx"
+    case safari, chrome, brave, firefox, edge, vivaldi, arc, opera, operaGX = "opera_gx"
 
     public var displayName: String {
         switch self {
         case .safari: return "Safari"
         case .chrome: return "Chrome"
         case .brave: return "Brave"
+        case .firefox: return "Firefox"
         case .edge: return "Edge"
         case .vivaldi: return "Vivaldi"
         case .arc: return "Arc"
@@ -22,6 +23,7 @@ public enum SourceID: String, Codable, CaseIterable, Sendable, Comparable {
         case .safari: return "com.apple.Safari"
         case .chrome: return "com.google.Chrome"
         case .brave: return "com.brave.Browser"
+        case .firefox: return "org.mozilla.firefox"
         case .edge: return "com.microsoft.edgemac"
         case .vivaldi: return "com.vivaldi.Vivaldi"
         case .arc: return "company.thebrowser.Browser"
@@ -46,6 +48,7 @@ public enum SourceID: String, Codable, CaseIterable, Sendable, Comparable {
         case .arc: return 5
         case .opera: return 6
         case .operaGX: return 7
+        case .firefox: return 8
         }
     }
 

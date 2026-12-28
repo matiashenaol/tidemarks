@@ -90,33 +90,127 @@ func connectSocket(path: String) -> Int32 {
     return fd
 }
 
-// Ignore SIGPIPE so closed sockets exit gracefully
+// Ignore SIGPIPE so closed sockets don't terminate the bridge
 signal(SIGPIPE, SIG_IGN)
 
-let sockPath = ProcessInfo.processInfo.environment["TIDEMARKS_SOCKET"] ?? defaultSocketPath()
-let sockFD = connectSocket(path: sockPath)
-if sockFD < 0 {
-    // App is not running yet; exit cleanly so extension can retry later.
-    exit(1)
-}
+final class BridgeRelayState: @unchecked Sendable {
+    private let lock = NSLock()
+    private let sockWriteLock = NSLock()
+    private let stdoutLock = NSLock()
+    private var sockFD: Int32 = -1
+    private var cachedHello: Data?
 
-let group = DispatchGroup()
-
-// Socket -> stdout (app to browser extension)
-group.enter()
-DispatchQueue.global(qos: .userInitiated).async {
-    defer { group.leave() }
-    while let frame = readFrame(fd: sockFD) {
-        if !writeFrame(fd: STDOUT_FILENO, data: frame) { break }
+    func setHello(_ data: Data) {
+        lock.lock()
+        cachedHello = data
+        lock.unlock()
     }
-    Darwin.shutdown(sockFD, SHUT_RDWR)
-    exit(0)
+
+    func getHello() -> Data? {
+        lock.lock()
+        defer { lock.unlock() }
+        return cachedHello
+    }
+
+    func setSocket(_ fd: Int32) {
+        lock.lock()
+        sockFD = fd
+        lock.unlock()
+    }
+
+    func clearSocket(_ expectedFD: Int32) {
+        lock.lock()
+        if sockFD == expectedFD { sockFD = -1 }
+        lock.unlock()
+    }
+
+    @discardableResult
+    func writeToApp(_ frame: Data, on explicitFD: Int32? = nil) -> Bool {
+        let fd: Int32
+        if let explicitFD {
+            fd = explicitFD
+        } else {
+            lock.lock()
+            fd = sockFD
+            lock.unlock()
+        }
+        guard fd >= 0 else { return false }
+        sockWriteLock.lock()
+        let ok = writeFrame(fd: fd, data: frame)
+        sockWriteLock.unlock()
+        if !ok {
+            Darwin.shutdown(fd, SHUT_RDWR)
+        }
+        return ok
+    }
+
+    func writeToBrowser(_ frame: Data) -> Bool {
+        stdoutLock.lock()
+        defer { stdoutLock.unlock() }
+        return writeFrame(fd: STDOUT_FILENO, data: frame)
+    }
+
+    func shutdownCurrentSocket() {
+        lock.lock()
+        let fd = sockFD
+        sockFD = -1
+        lock.unlock()
+        if fd >= 0 {
+            Darwin.shutdown(fd, SHUT_RDWR)
+            close(fd)
+        }
+    }
 }
 
-// stdin -> Socket (browser extension to app)
+func isHelloFrame(_ data: Data) -> Bool {
+    guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return false }
+    return (obj["type"] as? String) == "hello"
+}
+
+let sockPath = ProcessInfo.processInfo.environment["TIDEMARKS_SOCKET"] ?? defaultSocketPath()
+let state = BridgeRelayState()
+
+// Background socket supervisor: automatically connects and reconnects to the
+// Tidemarks app whenever it launches or restarts, without dropping the browser's
+// Native Messaging port. Exits cleanly when stdin closes (browser quits).
+DispatchQueue.global(qos: .userInitiated).async {
+    while true {
+        let fd = connectSocket(path: sockPath)
+        if fd < 0 {
+            usleep(1_500_000) // Retry every 1.5s while Tidemarks app is closed
+            continue
+        }
+        state.setSocket(fd)
+        // Re-send cached hello so Tidemarks registers this browser immediately on reconnect
+        if let hello = state.getHello() {
+            if !state.writeToApp(hello, on: fd) {
+                state.clearSocket(fd)
+                close(fd)
+                usleep(1_500_000)
+                continue
+            }
+        }
+        while let frame = readFrame(fd: fd) {
+            if !state.writeToBrowser(frame) {
+                state.clearSocket(fd)
+                close(fd)
+                exit(0)
+            }
+        }
+        state.clearSocket(fd)
+        close(fd)
+        usleep(1_500_000)
+    }
+}
+
+// Main thread: stdin -> Socket (browser extension to app).
+// When the browser quits or disconnects the port, stdin hits EOF and we exit cleanly.
 while let frame = readFrame(fd: STDIN_FILENO) {
-    if !writeFrame(fd: sockFD, data: frame) { break }
+    if isHelloFrame(frame) {
+        state.setHello(frame)
+    }
+    state.writeToApp(frame)
 }
 
-close(sockFD)
+state.shutdownCurrentSocket()
 exit(0)

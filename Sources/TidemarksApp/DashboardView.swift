@@ -360,6 +360,7 @@ struct BrowserCardView: View {
         case .safari: return "safari"
         case .chrome: return "globe"
         case .brave: return "shield.lefthalf.filled"
+        case .firefox: return "flame"
         case .edge: return "wave.3.right.circle"
         case .vivaldi: return "v.circle"
         case .arc: return "sparkles"
@@ -481,7 +482,7 @@ struct BrowserCardView: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
                 if running {
-                    Button(app.t.installFromChromeStoreBtn) {
+                    Button(source == .firefox ? app.t.installFromFirefoxAddonsBtn : app.t.installFromChromeStoreBtn) {
                         app.openChromeWebStore(in: source)
                     }
                     .buttonStyle(.link)
