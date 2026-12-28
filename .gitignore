@@ -42,3 +42,6 @@ assets/icon/Tidemarks.iconset/
 *.cer
 *.mobileprovision
 .env
+
+# Personal launch notes (local only)
+docs/LAUNCH_KIT.md
