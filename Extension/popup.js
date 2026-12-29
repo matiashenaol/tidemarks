@@ -22,11 +22,12 @@ const STRINGS = {
     lblWebdavUrl: "WebDAV Folder URL",
     lblWebdavUser: "Username",
     lblWebdavPass: "Password / App Password",
-    lblPassphrase: "Encryption Passphrase (AES-256-GCM)",
+    lblPassphrase: "Optional Secret Key (extra encryption)",
+    passphraseHint: "Saved once — you won't be asked again. Leave empty for quick sync, or set a key to encrypt with AES-256.",
     lblCloudAutoSync: "Auto-sync every 15 min",
     saveSync: "Save & Sync Now",
-    syncing: "Encrypting & syncing...",
-    wrongPass: "Wrong encryption passphrase. Use the same passphrase across all browsers.",
+    syncing: "Syncing...",
+    wrongPass: "This vault uses a secret key. Enter the same secret key you used on your other browser.",
   },
   es: {
     connected: "Conectado con Tidemarks",
@@ -49,11 +50,12 @@ const STRINGS = {
     lblWebdavUrl: "URL de carpeta WebDAV",
     lblWebdavUser: "Usuario",
     lblWebdavPass: "Contraseña / App Password",
-    lblPassphrase: "Contraseña de cifrado (AES-256-GCM)",
+    lblPassphrase: "Clave secreta opcional (cifrado extra)",
+    passphraseHint: "Se guarda 1 sola vez. Déjala vacía para sincronizar directo, o inventa una clave para cifrar tus marcadores.",
     lblCloudAutoSync: "Auto-sincronizar cada 15 min",
     saveSync: "Guardar y sincronizar",
-    syncing: "Cifrando y sincronizando...",
-    wrongPass: "Contraseña de cifrado incorrecta. Usa la misma en todos tus navegadores.",
+    syncing: "Sincronizando...",
+    wrongPass: "Esta bóveda está protegida con clave. Escribe la misma clave que usaste en tu otro navegador.",
   },
 };
 
@@ -101,6 +103,7 @@ function applyLanguage() {
   $("lblWebdavUser").textContent = T.lblWebdavUser;
   $("lblWebdavPass").textContent = T.lblWebdavPass;
   $("lblPassphrase").textContent = T.lblPassphrase;
+  $("passphraseHint").textContent = T.passphraseHint;
   $("lblCloudAutoSync").textContent = T.lblCloudAutoSync;
   $("btnCloudSync").textContent = T.saveSync;
   if (lastStatusRes) renderMacStatus(lastStatusRes);

@@ -44,8 +44,14 @@
   }
 
   async function encryptVault(payloadObj, passphrase) {
-    if (!passphrase || passphrase.length < 4) {
-      throw new Error("Passphrase must be at least 4 characters.");
+    if (!passphrase) {
+      return {
+        v: 1,
+        app: "tidemarks",
+        encrypted: false,
+        updatedAt: new Date().toISOString(),
+        payload: payloadObj,
+      };
     }
     const salt = crypto.getRandomValues(new Uint8Array(16));
     const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -55,6 +61,7 @@
     return {
       v: 1,
       app: "tidemarks",
+      encrypted: true,
       alg: "AES-256-GCM",
       kdf: "PBKDF2-SHA256",
       iter: PBKDF2_ITERATIONS,
@@ -66,8 +73,15 @@
   }
 
   async function decryptVault(envelope, passphrase) {
-    if (!envelope || !envelope.salt || !envelope.iv || !envelope.ct) {
+    if (!envelope) throw new Error("Invalid vault format.");
+    if (envelope.encrypted === false && envelope.payload) {
+      return envelope.payload;
+    }
+    if (!envelope.salt || !envelope.iv || !envelope.ct) {
       throw new Error("Invalid encrypted vault format.");
+    }
+    if (!passphrase) {
+      throw new Error("WRONG_PASSPHRASE");
     }
     const salt = b64ToBytes(envelope.salt);
     const iv = b64ToBytes(envelope.iv);

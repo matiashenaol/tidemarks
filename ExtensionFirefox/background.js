@@ -280,7 +280,11 @@ async function saveCloudConfig(patch) {
 
 async function updateCloudAutoSyncAlarm(cfg) {
   await api.alarms.clear("tidemarks-cloud-autosync");
-  if (cfg.enabled && cfg.passphrase && Number(cfg.autoSyncMinutes) >= 5) {
+  const hasCreds =
+    (cfg.provider === "gdrive" && !!cfg.gdriveToken) ||
+    (cfg.provider === "gist" && !!cfg.gistToken) ||
+    (cfg.provider === "webdav" && !!cfg.webdavUrl);
+  if (cfg.enabled && hasCreds && Number(cfg.autoSyncMinutes) >= 5) {
     api.alarms.create("tidemarks-cloud-autosync", {
       periodInMinutes: Math.max(5, Number(cfg.autoSyncMinutes)),
     });
@@ -300,9 +304,6 @@ async function googleSignInAndStore() {
 async function runCloudE2EESync(interactive = false) {
   if (isCloudSyncing) throw new Error("Cloud sync already in progress.");
   const cfg = await getCloudConfig();
-  if (!cfg.passphrase || cfg.passphrase.length < 4) {
-    throw new Error("Set an encryption passphrase (4+ chars) first.");
-  }
 
   isCloudSyncing = true;
   isApplyingRemoteOps = true;
