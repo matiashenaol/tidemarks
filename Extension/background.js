@@ -1,7 +1,7 @@
 importScripts("sync_e2ee.js");
 
 const HOST_NAME = "app.tidemarks.bridge";
-const EXTENSION_VERSION = "1.2.0";
+const EXTENSION_VERSION = "1.2.1";
 
 let port = null;
 let connected = false;
