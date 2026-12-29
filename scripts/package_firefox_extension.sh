@@ -15,6 +15,7 @@ cp -R "$PROJECT_ROOT/Extension/icons" "$STAGING/icons"
 cp -R "$PROJECT_ROOT/Extension/_locales" "$STAGING/_locales"
 cp "$PROJECT_ROOT/Extension/popup.html" "$STAGING/popup.html"
 cp "$PROJECT_ROOT/Extension/popup.js" "$STAGING/popup.js"
+cp "$PROJECT_ROOT/Extension/sync_e2ee.js" "$STAGING/sync_e2ee.js"
 
 (cd "$STAGING" && zip -qr "$ZIP_PATH" .)
 rm -rf "$STAGING"

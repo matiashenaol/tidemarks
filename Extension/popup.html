@@ -4,52 +4,115 @@
   <meta charset="utf-8">
   <title>Tidemarks Bridge</title>
   <style>
+    * { box-sizing: border-box; }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
-      width: 270px;
+      width: 310px;
       margin: 0;
-      padding: 16px;
+      padding: 14px;
       background: #f8fafc;
       color: #0f172a;
     }
     .header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .row { display: flex; align-items: center; gap: 10px; }
-    .lang-btn {
-      flex: 0 0 auto;
-      padding: 3px 7px;
-      font-size: 10px;
-      font-weight: 600;
-      border-radius: 6px;
-      color: #334155;
-    }
     .dot { width: 10px; height: 10px; border-radius: 50%; background: #94a3b8; flex-shrink: 0; }
     .dot.ok { background: #10b981; }
     .dot.err { background: #f59e0b; }
-    h1 { font-size: 15px; margin: 0 0 3px 0; font-weight: 600; }
-    p { font-size: 12px; margin: 8px 0 0 0; color: #475569; line-height: 1.4; }
-    .actions { display: flex; gap: 8px; margin-top: 12px; }
-    button {
-      flex: 1;
-      padding: 7px 10px;
+    h1 { font-size: 15px; margin: 0 0 2px 0; font-weight: 700; }
+    p { font-size: 12px; margin: 8px 0 0 0; color: #475569; line-height: 1.45; }
+    .lang-btn {
+      flex: 0 0 auto;
+      padding: 3px 8px;
+      font-size: 10.5px;
+      font-weight: 700;
+      border-radius: 6px;
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      color: #334155;
+      cursor: pointer;
+    }
+    .tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+      background: #e2e8f0;
+      padding: 3px;
+      border-radius: 9px;
+      margin: 12px 0 10px;
+    }
+    .tab {
+      border: none;
+      background: transparent;
+      color: #475569;
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 6px 8px;
       border-radius: 7px;
+      cursor: pointer;
+    }
+    .tab.active {
+      background: #ffffff;
+      color: #0f172a;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+    }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .actions { display: flex; gap: 8px; margin-top: 12px; }
+    button.btn {
+      flex: 1;
+      padding: 8px 10px;
+      border-radius: 8px;
       border: 1px solid #cbd5e1;
       background: #ffffff;
       color: #0f172a;
       font-size: 12px;
-      font-weight: 500;
+      font-weight: 600;
       cursor: pointer;
     }
-    button:hover { background: #f1f5f9; }
-    button.primary {
+    button.btn:hover { background: #f1f5f9; }
+    button.btn.primary {
       background: #0e4a7b;
       color: #ffffff;
       border-color: #0e4a7b;
     }
-    button.primary:hover { background: #0b3c64; }
-    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.btn.primary:hover { background: #0b3c64; }
+    button.btn.google {
+      background: #ffffff;
+      border-color: #cbd5e1;
+      color: #0f172a;
+      width: 100%;
+    }
+    button.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .field { margin-top: 8px; }
+    .field label { display: block; font-size: 11px; font-weight: 600; color: #334155; margin-bottom: 3px; }
+    .field input, .field select {
+      width: 100%;
+      padding: 6px 8px;
+      border-radius: 7px;
+      border: 1px solid #cbd5e1;
+      font-size: 12px;
+      background: #fff;
+      color: #0f172a;
+    }
+    .check-row {
+      display: flex; align-items: center; gap: 7px;
+      margin-top: 9px; font-size: 11.5px; color: #334155;
+    }
+    .cloud-status {
+      margin-top: 9px;
+      padding: 7px 9px;
+      border-radius: 8px;
+      font-size: 11.5px;
+      background: #eef2f7;
+      color: #334155;
+      line-height: 1.4;
+    }
+    .cloud-status.ok { background: #ecfdf5; color: #065f46; }
+    .cloud-status.err { background: #fef2f2; color: #991b1b; }
+    .hidden { display: none !important; }
     code { font-size: 10px; color: #64748b; word-break: break-all; }
     .footer { margin-top: 10px; text-align: center; }
-    .footer a { color: #0e4a7b; text-decoration: none; font-weight: 500; font-size: 12px; }
+    .footer a { color: #0e4a7b; text-decoration: none; font-weight: 500; font-size: 11.5px; }
   </style>
 </head>
 <body>
@@ -58,17 +121,85 @@
       <div id="dot" class="dot"></div>
       <div>
         <h1>Tidemarks Bridge</h1>
-        <div id="status" style="font-size: 12px; color: #334155;">...</div>
+        <div id="status" style="font-size: 11.5px; color: #334155;">...</div>
       </div>
     </div>
-    <button id="langToggle" class="lang-btn" title="Language / Idioma">EN / ES</button>
+    <button id="langToggle" class="lang-btn" title="Language / Idioma">ES</button>
   </div>
-  <p id="detail"></p>
-  <div class="actions">
-    <button id="syncNow" class="primary" disabled>Sync Now</button>
-    <button id="reconnect">Reconnect</button>
+
+  <div class="tabs">
+    <button id="tabMac" class="tab active">Mac Bridge</button>
+    <button id="tabCloud" class="tab">Cloud E2EE</button>
   </div>
-  <p style="margin-top: 10px;">ID: <code id="extId">...</code></p>
+
+  <!-- Tab 1: Local macOS Native Messaging Bridge -->
+  <div id="panelMac" class="panel active">
+    <p id="detail"></p>
+    <div class="actions">
+      <button id="syncNow" class="btn primary" disabled>Sync Now</button>
+      <button id="reconnect" class="btn">Reconnect</button>
+    </div>
+    <p style="margin-top: 10px;">ID: <code id="extId">...</code></p>
+  </div>
+
+  <!-- Tab 2: E2EE Cloud Sync (Windows / Linux / Android / Multi-PC) -->
+  <div id="panelCloud" class="panel">
+    <p id="cloudIntro" style="margin-top:0;font-size:11.5px;"></p>
+
+    <div class="field">
+      <label id="lblProvider" for="cloudProvider">Provider</label>
+      <select id="cloudProvider">
+        <option value="gdrive">Google Drive (App Data)</option>
+        <option value="gist">GitHub Gist (Private)</option>
+        <option value="webdav">WebDAV / Nextcloud / NAS</option>
+      </select>
+    </div>
+
+    <div id="boxGdrive" class="field">
+      <button id="btnGoogleSignIn" class="btn google">Sign in with Google</button>
+      <div id="gdriveConnectedRow" class="hidden" style="display:flex;align-items:center;justify-content:space-between;margin-top:6px;font-size:11.5px;color:#059669;font-weight:600;">
+        <span id="gdriveConnectedTxt">✓ Google Drive connected</span>
+        <button id="btnGoogleSignOut" class="lang-btn" style="font-weight:500;">Sign out</button>
+      </div>
+    </div>
+
+    <div id="boxGist" class="field hidden">
+      <label id="lblGistToken" for="gistToken">GitHub Token (gist scope)</label>
+      <input id="gistToken" type="password" placeholder="ghp_...">
+    </div>
+
+    <div id="boxWebdav" class="hidden">
+      <div class="field">
+        <label id="lblWebdavUrl" for="webdavUrl">WebDAV Folder URL</label>
+        <input id="webdavUrl" type="url" placeholder="https://cloud.example.com/remote.php/dav/files/user/Tidemarks">
+      </div>
+      <div class="field">
+        <label id="lblWebdavUser" for="webdavUser">Username</label>
+        <input id="webdavUser" type="text" autocomplete="username">
+      </div>
+      <div class="field">
+        <label id="lblWebdavPass" for="webdavPass">Password / App Password</label>
+        <input id="webdavPass" type="password" autocomplete="current-password">
+      </div>
+    </div>
+
+    <div class="field">
+      <label id="lblPassphrase" for="cloudPassphrase">Encryption Passphrase (AES-256-GCM)</label>
+      <input id="cloudPassphrase" type="password" placeholder="••••••••">
+    </div>
+
+    <label class="check-row">
+      <input id="cloudAutoSync" type="checkbox">
+      <span id="lblCloudAutoSync">Auto-sync every 15 min</span>
+    </label>
+
+    <div class="actions">
+      <button id="btnCloudSync" class="btn primary">Save &amp; Sync Now</button>
+    </div>
+
+    <div id="cloudStatus" class="cloud-status hidden"></div>
+  </div>
+
   <div class="footer">
     <a id="supportLink" href="https://buy.polar.sh/polar_cl_maLxVPh5NOD1UNKFMwbmtbJoItJv12dW4c7rG12hxRp" target="_blank" rel="noopener noreferrer">♥ Support Tidemarks</a>
   </div>

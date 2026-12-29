@@ -1,6 +1,6 @@
 const api = typeof browser !== "undefined" ? browser : chrome;
 const HOST_NAME = "app.tidemarks.bridge";
-const EXTENSION_VERSION = "1.1.0";
+const EXTENSION_VERSION = "1.2.0";
 
 let port = null;
 let connected = false;
@@ -215,7 +215,195 @@ api.runtime.onMessage.addListener((req) => {
     }
     return Promise.resolve({ ok: false, error: "Not connected" });
   }
+  if (req && req.type === "cloudGetConfig") {
+    return getCloudConfig().then((cfg) => ({ ok: true, config: cfg }));
+  }
+  if (req && req.type === "cloudSaveConfig") {
+    return saveCloudConfig(req.config || {})
+      .then((cfg) => ({ ok: true, config: cfg }))
+      .catch((err) => ({ ok: false, error: String(err.message || err) }));
+  }
+  if (req && req.type === "cloudGoogleSignIn") {
+    return googleSignInAndStore()
+      .then((cfg) => ({ ok: true, config: cfg }))
+      .catch((err) => ({ ok: false, error: String(err.message || err) }));
+  }
+  if (req && req.type === "cloudGoogleSignOut") {
+    return saveCloudConfig({ gdriveToken: "", gdriveExpiresAt: 0 })
+      .then((cfg) => ({ ok: true, config: cfg }))
+      .catch((err) => ({ ok: false, error: String(err.message || err) }));
+  }
+  if (req && req.type === "cloudSyncNow") {
+    return runCloudE2EESync(!!req.interactive)
+      .then((res) => ({ ok: true, ...res }))
+      .catch((err) => ({ ok: false, error: String(err.message || err) }));
+  }
 });
+
+// MARK: - E2EE Cloud Sync (Windows / Linux / Android / Multi-PC)
+
+const CLOUD_CONFIG_KEY = "tidemarks_cloud_config";
+const CLOUD_BASE_KEY = "tidemarks_cloud_base_tree";
+let isCloudSyncing = false;
+
+async function getCloudConfig() {
+  const res = await api.storage.local.get(CLOUD_CONFIG_KEY);
+  return Object.assign(
+    {
+      enabled: false,
+      provider: "gdrive",
+      passphrase: "",
+      autoSyncMinutes: 15,
+      gdriveToken: "",
+      gdriveExpiresAt: 0,
+      gdriveFileId: "",
+      gistToken: "",
+      gistId: "",
+      webdavUrl: "",
+      webdavUser: "",
+      webdavPass: "",
+      lastSyncAt: "",
+      lastSyncSummary: "",
+      lastError: "",
+    },
+    res[CLOUD_CONFIG_KEY] || {}
+  );
+}
+
+async function saveCloudConfig(patch) {
+  const cur = await getCloudConfig();
+  const next = Object.assign({}, cur, patch);
+  await api.storage.local.set({ [CLOUD_CONFIG_KEY]: next });
+  await updateCloudAutoSyncAlarm(next);
+  return next;
+}
+
+async function updateCloudAutoSyncAlarm(cfg) {
+  await api.alarms.clear("tidemarks-cloud-autosync");
+  if (cfg.enabled && cfg.passphrase && Number(cfg.autoSyncMinutes) >= 5) {
+    api.alarms.create("tidemarks-cloud-autosync", {
+      periodInMinutes: Math.max(5, Number(cfg.autoSyncMinutes)),
+    });
+  }
+}
+
+async function googleSignInAndStore() {
+  const tok = await TidemarksE2EE.signInGoogle(api, true);
+  return saveCloudConfig({
+    provider: "gdrive",
+    gdriveToken: tok.accessToken,
+    gdriveExpiresAt: tok.expiresAt,
+    lastError: "",
+  });
+}
+
+async function runCloudE2EESync(interactive = false) {
+  if (isCloudSyncing) throw new Error("Cloud sync already in progress.");
+  const cfg = await getCloudConfig();
+  if (!cfg.passphrase || cfg.passphrase.length < 4) {
+    throw new Error("Set an encryption passphrase (4+ chars) first.");
+  }
+
+  isCloudSyncing = true;
+  isApplyingRemoteOps = true;
+  try {
+    const localNative = await getManagedTree();
+    const localPortable = TidemarksE2EE.toPortableTree(localNative);
+    const baseStore = await api.storage.local.get(CLOUD_BASE_KEY);
+    const baseTree = baseStore[CLOUD_BASE_KEY] || null;
+
+    let remoteEnvelope = null;
+    let gdriveFileId = cfg.gdriveFileId || null;
+    let gdriveToken = cfg.gdriveToken || "";
+    let gdriveExpiresAt = cfg.gdriveExpiresAt || 0;
+    let gistId = cfg.gistId || null;
+
+    if (cfg.provider === "gdrive") {
+      if (!gdriveToken || Date.now() >= gdriveExpiresAt) {
+        const tok = await TidemarksE2EE.signInGoogle(api, interactive);
+        gdriveToken = tok.accessToken;
+        gdriveExpiresAt = tok.expiresAt;
+        await saveCloudConfig({ gdriveToken, gdriveExpiresAt });
+      }
+      try {
+        const r = await TidemarksE2EE.gdriveReadVault(gdriveToken);
+        gdriveFileId = r.fileId;
+        remoteEnvelope = r.envelope;
+      } catch (err) {
+        if (String(err.message) === "TOKEN_EXPIRED") {
+          const tok = await TidemarksE2EE.signInGoogle(api, interactive);
+          gdriveToken = tok.accessToken;
+          gdriveExpiresAt = tok.expiresAt;
+          await saveCloudConfig({ gdriveToken, gdriveExpiresAt });
+          const r = await TidemarksE2EE.gdriveReadVault(gdriveToken);
+          gdriveFileId = r.fileId;
+          remoteEnvelope = r.envelope;
+        } else {
+          throw err;
+        }
+      }
+    } else if (cfg.provider === "gist") {
+      if (!cfg.gistToken) throw new Error("GitHub Personal Access Token (gist scope) is required.");
+      const r = await TidemarksE2EE.gistFindOrRead(cfg.gistToken, gistId);
+      gistId = r.gistId;
+      remoteEnvelope = r.envelope;
+    } else if (cfg.provider === "webdav") {
+      const r = await TidemarksE2EE.webdavReadVault(cfg.webdavUrl, cfg.webdavUser, cfg.webdavPass);
+      remoteEnvelope = r.envelope;
+    } else {
+      throw new Error("Unsupported cloud provider.");
+    }
+
+    let remotePortable = null;
+    if (remoteEnvelope) {
+      const decrypted = await TidemarksE2EE.decryptVault(remoteEnvelope, cfg.passphrase);
+      if (decrypted && decrypted.tree && decrypted.tree.toolbar && decrypted.tree.other) {
+        remotePortable = decrypted.tree;
+      }
+    }
+
+    const mergedPortable = remotePortable
+      ? TidemarksE2EE.threeWayMergeTrees(baseTree, localPortable, remotePortable)
+      : localPortable;
+
+    const localOps = await TidemarksE2EE.applyPortableTreeDiff(
+      localNative,
+      mergedPortable,
+      api.bookmarks
+    );
+
+    const newEnvelope = await TidemarksE2EE.encryptVault(
+      { v: 1, updatedAt: new Date().toISOString(), tree: mergedPortable },
+      cfg.passphrase
+    );
+
+    if (cfg.provider === "gdrive") {
+      gdriveFileId = await TidemarksE2EE.gdriveWriteVault(gdriveToken, gdriveFileId, newEnvelope);
+    } else if (cfg.provider === "gist") {
+      gistId = await TidemarksE2EE.gistWriteVault(cfg.gistToken, gistId, newEnvelope);
+    } else if (cfg.provider === "webdav") {
+      await TidemarksE2EE.webdavWriteVault(cfg.webdavUrl, cfg.webdavUser, cfg.webdavPass, newEnvelope);
+    }
+
+    await api.storage.local.set({ [CLOUD_BASE_KEY]: mergedPortable });
+    const nowIso = new Date().toISOString();
+    const summary = `Synced (${localOps} local change${localOps === 1 ? "" : "s"})`;
+    await saveCloudConfig({
+      gdriveFileId: gdriveFileId || "",
+      gistId: gistId || "",
+      lastSyncAt: nowIso,
+      lastSyncSummary: summary,
+      lastError: "",
+    });
+    return { localOps, lastSyncAt: nowIso, summary };
+  } catch (err) {
+    await saveCloudConfig({ lastError: String(err.message || err) });
+    throw err;
+  } finally {
+    isCloudSyncing = false;
+    setTimeout(() => { isApplyingRemoteOps = false; }, 500);
+  }
+}
 
 api.runtime.onStartup.addListener(connect);
 api.runtime.onInstalled.addListener(() => {
@@ -229,6 +417,8 @@ api.alarms.onAlarm.addListener((alarm) => {
     } else {
       try { port.postMessage({ type: "ping" }); } catch (_) {}
     }
+  } else if (alarm.name === "tidemarks-cloud-autosync") {
+    runCloudE2EESync(false).catch(() => {});
   }
 });
 
@@ -239,4 +429,5 @@ if (api.windows && api.windows.onFocusChanged) {
 }
 
 api.alarms.create("tidemarks-keepalive", { periodInMinutes: 1 });
+getCloudConfig().then(updateCloudAutoSyncAlarm).catch(() => {});
 connect();

@@ -2,12 +2,12 @@
   "manifest_version": 3,
   "default_locale": "en",
   "name": "__MSG_extName__",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "__MSG_extDesc__",
   "browser_specific_settings": {
     "gecko": {
       "id": "bridge@tidemarks.app",
-      "strict_min_version": "109.0",
+      "strict_min_version": "140.0",
       "data_collection_permissions": {
         "required": ["none"]
       }
@@ -17,10 +17,15 @@
     "bookmarks",
     "nativeMessaging",
     "alarms",
-    "tabs"
+    "tabs",
+    "storage",
+    "identity"
+  ],
+  "optional_host_permissions": [
+    "https://*/*"
   ],
   "background": {
-    "scripts": ["background.js"]
+    "scripts": ["sync_e2ee.js", "background.js"]
   },
   "icons": {
     "48": "icons/icon48.png",

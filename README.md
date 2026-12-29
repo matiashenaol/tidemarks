@@ -12,11 +12,14 @@
 </p>
 
 <p align="center">
-  <strong>Local-first, private bookmark synchronization bridge for Safari, Google Chrome, and Brave on macOS.</strong><br>
-  Keep using each browser's native bookmarks — no cloud accounts, no external servers, no telemetry.
+  <strong>Local-first, private bookmark synchronization bridge for Safari (iCloud), Chromium browsers, and Firefox on macOS — plus optional E2EE extension sync for Windows &amp; Linux.</strong><br>
+  Keep using each browser's native bookmarks — zero third-party servers, zero tracking.
 </p>
 
 <p align="center">
+  <a href="https://tidemarks-app.vercel.app">
+    <img src="https://img.shields.io/badge/Website-tidemarks--app.vercel.app-0ea5e9?style=for-the-badge" alt="Website">
+  </a>
   <a href="https://github.com/matiashenaol/tidemarks/releases/latest">
     <img src="https://img.shields.io/badge/Download-v1.0.0_macOS-1E6FA8?style=for-the-badge&logo=apple&logoColor=white" alt="Download v1.0.0">
   </a>
@@ -30,9 +33,15 @@
 
 ## Overview
 
-**Tidemarks** is a native macOS desktop application written in Swift and SwiftUI that bridges your local bookmark libraries across **Safari**, **Google Chrome**, **Brave**, **Microsoft Edge**, **Vivaldi**, **Arc**, and **Opera / Opera GX**.
+**Tidemarks** is a native macOS desktop application written in Swift and SwiftUI that bridges your local bookmark libraries across **Safari**, **Google Chrome**, **Brave**, **Firefox**, **Microsoft Edge**, **Vivaldi**, **Arc**, and **Opera / Opera GX**.
 
-Instead of replacing your browser's native bookmarks with a third-party cloud service, Tidemarks runs entirely on your Mac, compares bookmark trees incrementally, and applies only the minimal changes needed — letting iCloud Sync, Google Sync, and Brave Sync continue working normally.
+Install via Homebrew on macOS:
+
+```bash
+brew install --cask matiashenaol/tidemarks/tidemarks
+```
+
+Instead of replacing your browser's native bookmarks with a third-party cloud service, Tidemarks runs entirely on your Mac, compares bookmark trees incrementally, and applies only the minimal changes needed — letting iCloud Sync, Google Sync, Brave Sync, and Firefox Sync continue working normally.
 
 ## Features
 
@@ -84,7 +93,7 @@ Instead of replacing your browser's native bookmarks with a third-party cloud se
 Tidemarks runs on your Mac and bridges your native browser libraries locally. Because it stays 100% compatible with each browser's built-in sync:
 
 - **iPhone & iPad:** Turn on **iCloud Safari Bookmarks** on your Mac and iOS devices — changes synced into Safari by Tidemarks automatically appear on iPhone and iPad.
-- **Windows, Linux & Android:** Turn on **Google Sync** (in Chrome) or **Brave Sync** (in Brave) on your Mac and your Windows/Android devices. You do **not** need to install `Tidemarks.app` or the Tidemarks extension on Windows — your Mac acts as the private bridge between Safari/iCloud and Chrome/Brave.
+- **Windows, Linux & Android (Standalone Extension E2EE Mode):** Install **Tidemarks Bridge (v1.2.0+)** on Chrome, Brave, Edge, Firefox, Vivaldi, or Opera and enable the **Cloud E2EE** tab (AES-256-GCM encrypted vault stored in your own Google Drive `appDataFolder`, Private GitHub Gist, or WebDAV server — zero Tidemarks servers). On Windows + iPhone, pair Chrome/Edge with Apple's official *iCloud Bookmarks* extension to push to iOS Safari too.
 
 ## Privacy & Local-First Design
 

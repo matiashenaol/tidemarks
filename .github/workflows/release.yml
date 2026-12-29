@@ -64,12 +64,13 @@ jobs:
           VERSION: ${{ steps.meta.outputs.version }}
           CODESIGN_IDENTITY: ${{ steps.signing.outputs.identity }}
         run: |
-          chmod +x scripts/build.sh scripts/create_dmg.sh scripts/package_extension.sh
+          chmod +x scripts/build.sh scripts/create_dmg.sh scripts/package_extension.sh scripts/package_firefox_extension.sh
           ARCH=x86_64 ./scripts/build.sh
           ARCH=x86_64 ./scripts/create_dmg.sh
           ARCH=arm64 ./scripts/build.sh
           ARCH=arm64 ./scripts/create_dmg.sh
           ./scripts/package_extension.sh
+          ./scripts/package_firefox_extension.sh
 
       - name: Remove orphaned releases for deleted tags
         if: startsWith(github.ref, 'refs/tags/v')
@@ -94,6 +95,7 @@ jobs:
           files: |
             release/Tidemarks-*.dmg
             release/tidemarks-chrome-store-*.zip
+            release/tidemarks-firefox-amo-*.zip
 
       - name: Update Homebrew Tap Cask automatically
         if: startsWith(github.ref, 'refs/tags/v') && env.HOMEBREW_TAP_TOKEN != ''
