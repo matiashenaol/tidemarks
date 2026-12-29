@@ -11,9 +11,9 @@ const STRINGS = {
     reconnect: "Reconnect",
     support: "♥ Support Tidemarks",
     tabMac: "Mac Bridge",
-    tabCloud: "Cloud E2EE",
-    cloudIntro: "End-to-end encrypted sync (AES-256-GCM) for Windows, Linux, macOS & Firefox Android. Zero Tidemarks servers.",
-    lblProvider: "Encrypted Vault Provider",
+    tabCloud: "Cloud Sync",
+    cloudIntro: "Sync bookmarks across Windows, Linux, macOS & Firefox using your own private Google Drive, GitHub Gist, or WebDAV. Zero Tidemarks servers.",
+    lblProvider: "Your Private Storage",
     signInGoogle: "Sign in with Google",
     signingIn: "Signing in...",
     gdriveConnected: "✓ Google Drive connected",
@@ -22,12 +22,9 @@ const STRINGS = {
     lblWebdavUrl: "WebDAV Folder URL",
     lblWebdavUser: "Username",
     lblWebdavPass: "Password / App Password",
-    lblPassphrase: "Optional Secret Key (extra encryption)",
-    passphraseHint: "Saved once — you won't be asked again. Leave empty for quick sync, or set a key to encrypt with AES-256.",
     lblCloudAutoSync: "Auto-sync every 15 min",
     saveSync: "Save & Sync Now",
     syncing: "Syncing...",
-    wrongPass: "This vault uses a secret key. Enter the same secret key you used on your other browser.",
   },
   es: {
     connected: "Conectado con Tidemarks",
@@ -39,9 +36,9 @@ const STRINGS = {
     reconnect: "Reconectar",
     support: "♥ Apoyar Tidemarks",
     tabMac: "Puente Mac",
-    tabCloud: "Nube E2EE",
-    cloudIntro: "Sincronización cifrada (AES-256-GCM) para Windows, Linux, macOS y Firefox Android. Cero servidores de Tidemarks.",
-    lblProvider: "Proveedor de bóveda cifrada",
+    tabCloud: "Nube privada",
+    cloudIntro: "Sincroniza marcadores entre Windows, Linux, macOS y Firefox usando tu propio Google Drive, GitHub Gist o WebDAV. Cero servidores de Tidemarks.",
+    lblProvider: "Tu almacenamiento privado",
     signInGoogle: "Iniciar sesión con Google",
     signingIn: "Conectando...",
     gdriveConnected: "✓ Google Drive conectado",
@@ -50,12 +47,9 @@ const STRINGS = {
     lblWebdavUrl: "URL de carpeta WebDAV",
     lblWebdavUser: "Usuario",
     lblWebdavPass: "Contraseña / App Password",
-    lblPassphrase: "Clave secreta opcional (cifrado extra)",
-    passphraseHint: "Se guarda 1 sola vez. Déjala vacía para sincronizar directo, o inventa una clave para cifrar tus marcadores.",
     lblCloudAutoSync: "Auto-sincronizar cada 15 min",
     saveSync: "Guardar y sincronizar",
     syncing: "Sincronizando...",
-    wrongPass: "Esta bóveda está protegida con clave. Escribe la misma clave que usaste en tu otro navegador.",
   },
 };
 
@@ -102,8 +96,6 @@ function applyLanguage() {
   $("lblWebdavUrl").textContent = T.lblWebdavUrl;
   $("lblWebdavUser").textContent = T.lblWebdavUser;
   $("lblWebdavPass").textContent = T.lblWebdavPass;
-  $("lblPassphrase").textContent = T.lblPassphrase;
-  $("passphraseHint").textContent = T.passphraseHint;
   $("lblCloudAutoSync").textContent = T.lblCloudAutoSync;
   $("btnCloudSync").textContent = T.saveSync;
   if (lastStatusRes) renderMacStatus(lastStatusRes);
@@ -161,7 +153,6 @@ function renderCloudConfig(cfg) {
   $("webdavUrl").value = cfg.webdavUrl || "";
   $("webdavUser").value = cfg.webdavUser || "";
   $("webdavPass").value = cfg.webdavPass || "";
-  $("cloudPassphrase").value = cfg.passphrase || "";
   $("cloudAutoSync").checked = !!cfg.enabled;
 
   const hasGoogleToken = !!(cfg.gdriveToken && cfg.gdriveExpiresAt && Date.now() < cfg.gdriveExpiresAt);
@@ -170,8 +161,7 @@ function renderCloudConfig(cfg) {
   updateProviderVisibility();
 
   if (cfg.lastError) {
-    const T = STRINGS[currentLang] || STRINGS.en;
-    showCloudStatus(cfg.lastError === "WRONG_PASSPHRASE" ? T.wrongPass : cfg.lastError, "err");
+    showCloudStatus(cfg.lastError, "err");
   } else if (cfg.lastSyncSummary) {
     const stamp = cfg.lastSyncAt ? new Date(cfg.lastSyncAt).toLocaleTimeString() : "";
     showCloudStatus(`✓ ${cfg.lastSyncSummary}${stamp ? " · " + stamp : ""}`, "ok");
@@ -284,7 +274,7 @@ $("btnCloudSync").addEventListener("click", async () => {
     type: "cloudSaveConfig",
     config: {
       provider,
-      passphrase: $("cloudPassphrase").value,
+      passphrase: "",
       enabled: $("cloudAutoSync").checked,
       gistToken: $("gistToken").value.trim(),
       webdavUrl,
@@ -299,7 +289,6 @@ $("btnCloudSync").addEventListener("click", async () => {
   if (res && res.ok) {
     showCloudStatus(`✓ ${res.summary}`, "ok");
   } else {
-    const msg = res && res.error === "WRONG_PASSPHRASE" ? T.wrongPass : ((res && res.error) || "Sync failed");
-    showCloudStatus(msg, "err");
+    showCloudStatus((res && res.error) || "Sync failed", "err");
   }
 });
