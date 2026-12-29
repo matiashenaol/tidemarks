@@ -438,6 +438,11 @@ struct L10n {
     var syncOtherToggle: String { s("Sync Other Bookmarks / Menu", "Sincronizar Otros marcadores / Menú") }
     var excludedFoldersLabel: String { s("Excluded folder names (comma-separated)", "Carpetas excluidas (separadas por coma)") }
     var safariICloudKickToggle: String { s("Notify Safari iCloud sync agent after writes", "Notificar al agente de iCloud tras escribir en Safari") }
+    var wakeClosedBrowsersToggle: String { s("Wake closed browsers when syncing", "Despertar navegadores cerrados al sincronizar") }
+    var tipWakeClosedBrowsers: String {
+        s("Off by default. When enabled, manual sync briefly opens previously synced closed browsers (Chrome, Brave, Firefox, etc.) hidden in the background, syncs them, and closes them again.",
+          "Apagado por defecto. Al activarlo, la sincronización manual abre brevemente en segundo plano los navegadores cerrados que ya usas con Tidemarks, los sincroniza y los vuelve a cerrar.")
+    }
     var modulesSection: String { s("Optional Features", "Funciones opcionales") }
     var enableQuickSearchToggle: String { s("Enable Global Quick Search (⌘K)", "Activar Buscador rápido global (⌘K)") }
     var enableTabsToggle: String { s("Enable Tab Groups & Handoff", "Activar Grupos de pestañas") }

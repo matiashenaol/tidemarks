@@ -88,6 +88,11 @@ final class AppState: ObservableObject {
             try? store.setKV("notify_safari_icloud", notifySafariICloud ? "1" : "0")
         }
     }
+    @Published var wakeClosedBrowsersOnSync = false {
+        didSet {
+            try? store.setKV("wake_closed_browsers", wakeClosedBrowsersOnSync ? "1" : "0")
+        }
+    }
     @Published var showOnboarding = false
     @Published var nativeBridgeInstalled = false
     @Published var autoSyncEnabled = false {
@@ -126,6 +131,7 @@ final class AppState: ObservableObject {
     private var powerStateObserver: NSObjectProtocol?
     private var isTriggeringSafariICloudSync = false
     private var isQuitAndSyncInProgress = false
+    private var wokenBrowsersPendingClose: [SourceID] = []
 
     let store: StateStore
     let engine: SyncEngine
@@ -207,6 +213,9 @@ final class AppState: ObservableObject {
         if let v = try? store.getKV("notify_safari_icloud") {
             self.notifySafariICloud = (v == "1")
             self.safariSource.notifyCloudSyncAgent = self.notifySafariICloud
+        }
+        if let v = try? store.getKV("wake_closed_browsers") {
+            self.wakeClosedBrowsersOnSync = (v == "1")
         }
         if let v = try? store.getKV("preferred_master"), let savedMaster = SourceID(rawValue: v) {
             self.preferredMaster = savedMaster
@@ -411,9 +420,11 @@ final class AppState: ObservableObject {
         statusBanner = nil
         defer { isBusy = false }
 
+        await wakeClosedSyncedBrowsersIfEnabled()
         await refreshStatus()
         let ready = readySources
         guard ready.count >= 2 else {
+            closeWokenBrowsers()
             statusBanner = (true, t.needTwoBrowsers)
             return
         }
@@ -422,12 +433,14 @@ final class AppState: ObservableObject {
             let plan = try await engine.plan(sources: ready, firstSyncStrategy: firstSyncStrategy, filter: currentSyncFilter)
             self.currentPlan = plan
             if !plan.hasChanges && plan.conflicts.isEmpty {
+                closeWokenBrowsers()
                 if notifySafariICloud && !SafariStore.isSafariRunning() {
                     _ = try? safariSource.enqueuePendingICloudUploadsIfNeeded()
                 }
                 statusBanner = (false, t.alreadyInSync)
             }
         } catch {
+            closeWokenBrowsers()
             statusBanner = (true, error.localizedDescription)
         }
     }
@@ -450,6 +463,7 @@ final class AppState: ObservableObject {
                 markSafariICloudSyncPending()
                 await flushPendingSafariICloudSyncIfNeeded(launchSafariHiddenIfClosed: true)
             }
+            closeWokenBrowsers()
 
             let ops = outcome.historyEntry.totalOperations
             let unresolved = outcome.historyEntry.conflictsUnresolved
@@ -468,6 +482,7 @@ final class AppState: ObservableObject {
 
     func cancelPlan() {
         currentPlan = nil
+        closeWokenBrowsers()
     }
 
     // MARK: - Auto-Sync Scheduler
@@ -505,12 +520,14 @@ final class AppState: ObservableObject {
         if userInitiated {
             currentPlan = nil
             statusBanner = nil
+            await wakeClosedSyncedBrowsersIfEnabled()
         }
 
         await refreshStatus()
         let ready = readySources
         guard ready.count >= 2 else {
             if userInitiated {
+                closeWokenBrowsers()
                 statusBanner = (true, t.needTwoBrowsers)
             }
             return false
@@ -523,6 +540,7 @@ final class AppState: ObservableObject {
             let plan = try await engine.plan(sources: ready, filter: currentSyncFilter)
             guard plan.hasChanges || !plan.conflicts.isEmpty else {
                 if userInitiated {
+                    closeWokenBrowsers()
                     statusBanner = (false, t.alreadyInSync)
                 }
                 return true
@@ -542,6 +560,9 @@ final class AppState: ObservableObject {
             if safariHasOps && notifySafariICloud {
                 markSafariICloudSyncPending()
             }
+            if userInitiated {
+                closeWokenBrowsers()
+            }
             let ops = outcome.historyEntry.totalOperations
             if ops > 0 {
                 statusBanner = (false, "\(t.syncNow): \(t.changesCount(ops))")
@@ -549,6 +570,7 @@ final class AppState: ObservableObject {
             return true
         } catch {
             if userInitiated {
+                closeWokenBrowsers()
                 statusBanner = (true, error.localizedDescription)
             }
             return false
@@ -695,6 +717,48 @@ final class AppState: ObservableObject {
 
     static func isBrowserRunning(_ source: SourceID) -> Bool {
         !NSRunningApplication.runningApplications(withBundleIdentifier: source.bundleIdentifier).isEmpty
+    }
+
+    /// Launches previously synced closed Chromium/Firefox browsers hidden in the background
+    /// when `wakeClosedBrowsersOnSync` is enabled, waits briefly for their extensions to connect,
+    /// and tracks them so `closeWokenBrowsers()` can quit only the ones Tidemarks opened.
+    private func wakeClosedSyncedBrowsersIfEnabled() async {
+        guard wakeClosedBrowsersOnSync else { return }
+        let candidates: [ChromiumBridgeSource] = [
+            chromeSource, braveSource, firefoxSource, edgeSource, vivaldiSource, arcSource, operaSource, operaGXSource
+        ]
+        var launched: [SourceID] = []
+        for src in candidates {
+            guard src.isBrowserInstalled(), !Self.isBrowserRunning(src.id) else { continue }
+            // Only wake browsers that have previously synced with Tidemarks (avoid opening unused browsers)
+            guard let idMap = try? store.loadIdentityMap(for: src.id), !idMap.tidToNative.isEmpty else { continue }
+            guard let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: src.id.bundleIdentifier) else { continue }
+            let config = NSWorkspace.OpenConfiguration()
+            config.activates = false
+            config.hides = true
+            if (try? await NSWorkspace.shared.openApplication(at: appURL, configuration: config)) != nil {
+                launched.append(src.id)
+            }
+        }
+        guard !launched.isEmpty else { return }
+        wokenBrowsersPendingClose.append(contentsOf: launched.filter { !wokenBrowsersPendingClose.contains($0) })
+        // Wait up to 5 seconds for woken browser extensions to connect to BridgeServer
+        for _ in 0..<25 {
+            let allConnected = launched.allSatisfy { bridgeServer.clientInfo(for: $0) != nil }
+            if allConnected { break }
+            try? await Task.sleep(nanoseconds: 200_000_000)
+        }
+    }
+
+    private func closeWokenBrowsers() {
+        guard !wokenBrowsersPendingClose.isEmpty else { return }
+        let toClose = wokenBrowsersPendingClose
+        wokenBrowsersPendingClose.removeAll()
+        for sid in toClose {
+            for app in NSRunningApplication.runningApplications(withBundleIdentifier: sid.bundleIdentifier) {
+                app.terminate()
+            }
+        }
     }
 
     /// Connected Chromium browsers still running extension v1.0.0 (bookmarks only, without tabs/management permissions).

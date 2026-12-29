@@ -445,6 +445,10 @@ struct SecondaryViews {
                     }
                     .pickerStyle(.segmented)
                     .disabled(!app.autoSyncEnabled)
+                    HStack(spacing: 6) {
+                        Toggle(app.t.wakeClosedBrowsersToggle, isOn: $app.wakeClosedBrowsersOnSync)
+                        InfoTipButton(text: app.t.tipWakeClosedBrowsers)
+                    }
                     Text(app.t.autoSyncSafetyNote)
                         .font(.caption)
                         .foregroundStyle(.secondary)
