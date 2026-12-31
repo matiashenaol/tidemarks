@@ -191,9 +191,9 @@ function renderCloudConfig(cfg) {
   $("webdavPass").value = cfg.webdavPass || "";
   $("cloudAutoSync").checked = !!cfg.enabled;
 
-  const hasGoogleToken = !!(cfg.gdriveToken && cfg.gdriveExpiresAt && Date.now() < cfg.gdriveExpiresAt);
-  $("btnGoogleSignIn").classList.toggle("hidden", hasGoogleToken);
-  $("gdriveConnectedRow").classList.toggle("hidden", !hasGoogleToken);
+  const hasGoogleAccount = !!(cfg.gdriveEmail || (cfg.gdriveToken && cfg.gdriveExpiresAt && Date.now() < cfg.gdriveExpiresAt));
+  $("btnGoogleSignIn").classList.toggle("hidden", hasGoogleAccount);
+  $("gdriveConnectedRow").classList.toggle("hidden", !hasGoogleAccount);
   updateProviderVisibility();
   updateHeaderStatus();
 

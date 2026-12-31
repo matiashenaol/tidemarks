@@ -325,19 +325,22 @@
 
   // MARK: - Provider 1: Google Drive (appDataFolder via launchWebAuthFlow)
 
-  async function signInGoogle(api, interactive = true) {
+  async function signInGoogle(api, interactive = true, loginHint = "") {
     if (!api.identity || !api.identity.launchWebAuthFlow) {
       throw new Error("Browser identity API is not available.");
     }
     const redirectUri = api.identity.getRedirectURL();
     const scope = encodeURIComponent("https://www.googleapis.com/auth/drive.appdata");
-    const authUrl =
+    let authUrl =
       `https://accounts.google.com/o/oauth2/v2/auth` +
       `?client_id=${encodeURIComponent(GOOGLE_OAUTH_CLIENT_ID)}` +
       `&response_type=token` +
       `&redirect_uri=${encodeURIComponent(redirectUri)}` +
       `&scope=${scope}` +
       `&prompt=${interactive ? "select_account" : "none"}`;
+    if (loginHint) {
+      authUrl += `&login_hint=${encodeURIComponent(loginHint)}`;
+    }
 
     const responseUrl = await new Promise((resolve, reject) => {
       const maybePromise = api.identity.launchWebAuthFlow(
@@ -362,6 +365,19 @@
       accessToken,
       expiresAt: Date.now() + Math.max(60, expiresIn - 60) * 1000,
     };
+  }
+
+  async function gdriveGetUserEmail(accessToken) {
+    try {
+      const res = await fetch("https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)", {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      if (!res.ok) return "";
+      const data = await res.json();
+      return (data && data.user && data.user.emailAddress) || "";
+    } catch (_) {
+      return "";
+    }
   }
 
   async function gdriveFindFile(accessToken) {
@@ -521,6 +537,7 @@
     threeWayMergeTrees,
     applyPortableTreeDiff,
     signInGoogle,
+    gdriveGetUserEmail,
     gdriveReadVault,
     gdriveWriteVault,
     gistFindOrRead,

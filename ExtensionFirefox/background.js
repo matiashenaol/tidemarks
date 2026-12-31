@@ -1,6 +1,6 @@
 const api = typeof browser !== "undefined" ? browser : chrome;
 const HOST_NAME = "app.tidemarks.bridge";
-const EXTENSION_VERSION = "1.2.2";
+const EXTENSION_VERSION = "1.2.3";
 
 let port = null;
 let connected = false;
@@ -235,7 +235,7 @@ api.runtime.onMessage.addListener((req) => {
       .catch((err) => ({ ok: false, error: String(err.message || err) }));
   }
   if (req && req.type === "cloudGoogleSignOut") {
-    return saveCloudConfig({ gdriveToken: "", gdriveExpiresAt: 0 })
+    return saveCloudConfig({ gdriveToken: "", gdriveExpiresAt: 0, gdriveEmail: "", enabled: false })
       .then((cfg) => ({ ok: true, config: cfg }))
       .catch((err) => ({ ok: false, error: String(err.message || err) }));
   }
@@ -262,6 +262,7 @@ async function getCloudConfig() {
       autoSyncMinutes: 5,
       gdriveToken: "",
       gdriveExpiresAt: 0,
+      gdriveEmail: "",
       gdriveFileId: "",
       gistToken: "",
       gistId: "",
@@ -299,11 +300,13 @@ async function updateCloudAutoSyncAlarm(cfg) {
 
 async function googleSignInAndStore() {
   const tok = await TidemarksE2EE.signInGoogle(api, true);
+  const email = await TidemarksE2EE.gdriveGetUserEmail(tok.accessToken);
   await saveCloudConfig({
     enabled: true,
     provider: "gdrive",
     gdriveToken: tok.accessToken,
     gdriveExpiresAt: tok.expiresAt,
+    gdriveEmail: email || "",
     lastError: "",
   });
   await runCloudE2EESync(false);
@@ -331,13 +334,20 @@ async function runCloudE2EESync(interactive = false, mode = "merge") {
     if (cfg.provider === "gdrive") {
       if (!gdriveToken || Date.now() >= gdriveExpiresAt) {
         try {
-          const tok = await TidemarksE2EE.signInGoogle(api, interactive);
+          const tok = await TidemarksE2EE.signInGoogle(api, false, cfg.gdriveEmail || "");
           gdriveToken = tok.accessToken;
           gdriveExpiresAt = tok.expiresAt;
-          await saveCloudConfig({ gdriveToken, gdriveExpiresAt });
+          await saveCloudConfig({ gdriveToken, gdriveExpiresAt, lastError: "" });
         } catch (_) {
-          if (!interactive) throw new Error("GOOGLE_SESSION_EXPIRED");
-          throw new Error("Google sign-in was cancelled.");
+          if (interactive) {
+            const tok = await TidemarksE2EE.signInGoogle(api, true, cfg.gdriveEmail || "");
+            const email = (await TidemarksE2EE.gdriveGetUserEmail(tok.accessToken)) || cfg.gdriveEmail || "";
+            gdriveToken = tok.accessToken;
+            gdriveExpiresAt = tok.expiresAt;
+            await saveCloudConfig({ gdriveToken, gdriveExpiresAt, gdriveEmail: email, lastError: "" });
+          } else {
+            throw new Error("GOOGLE_SESSION_EXPIRED");
+          }
         }
       }
       try {
@@ -347,16 +357,25 @@ async function runCloudE2EESync(interactive = false, mode = "merge") {
       } catch (err) {
         if (String(err.message) === "TOKEN_EXPIRED") {
           try {
-            const tok = await TidemarksE2EE.signInGoogle(api, interactive);
+            const tok = await TidemarksE2EE.signInGoogle(api, false, cfg.gdriveEmail || "");
             gdriveToken = tok.accessToken;
             gdriveExpiresAt = tok.expiresAt;
-            await saveCloudConfig({ gdriveToken, gdriveExpiresAt });
+            await saveCloudConfig({ gdriveToken, gdriveExpiresAt, lastError: "" });
             const r = await TidemarksE2EE.gdriveReadVault(gdriveToken);
             gdriveFileId = r.fileId;
             remoteEnvelope = r.envelope;
           } catch (_) {
-            if (!interactive) throw new Error("GOOGLE_SESSION_EXPIRED");
-            throw err;
+            if (interactive) {
+              const tok = await TidemarksE2EE.signInGoogle(api, true, cfg.gdriveEmail || "");
+              gdriveToken = tok.accessToken;
+              gdriveExpiresAt = tok.expiresAt;
+              await saveCloudConfig({ gdriveToken, gdriveExpiresAt, lastError: "" });
+              const r = await TidemarksE2EE.gdriveReadVault(gdriveToken);
+              gdriveFileId = r.fileId;
+              remoteEnvelope = r.envelope;
+            } else {
+              throw new Error("GOOGLE_SESSION_EXPIRED");
+            }
           }
         } else {
           throw err;
