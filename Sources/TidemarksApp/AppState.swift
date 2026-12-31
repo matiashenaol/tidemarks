@@ -784,7 +784,7 @@ final class AppState: ObservableObject {
 
     static let chromeWebStoreURL = URL(string: "https://chromewebstore.google.com/detail/tidemarks-bridge/johhmhdmhmjoinhfenonfkmadnphefbb")!
     static let firefoxAddonsURL = URL(string: "https://addons.mozilla.org/firefox/addon/tidemarks-bridge/")!
-    static let supportURL = URL(string: "https://buy.polar.sh/polar_cl_maLxVPh5NOD1UNKFMwbmtbJoItJv12dW4c7rG12hxRp")!
+    static let supportURL = URL(string: "https://ko-fi.com/matiashenaol")!
 
     func openChromeWebStore(in preferredBrowser: SourceID? = nil) {
         // Ensure local bridge manifest is always registered automatically before opening the store

@@ -23,8 +23,8 @@
   <a href="https://github.com/matiashenaol/tidemarks/releases/latest">
     <img src="https://img.shields.io/badge/Download-v1.0.0_macOS-1E6FA8?style=for-the-badge&logo=apple&logoColor=white" alt="Download v1.0.0">
   </a>
-  <a href="https://buy.polar.sh/polar_cl_maLxVPh5NOD1UNKFMwbmtbJoItJv12dW4c7rG12hxRp">
-    <img src="https://img.shields.io/badge/Support_Tidemarks-Polar.sh-EC4899?style=for-the-badge&logo=heart&logoColor=white" alt="Support Tidemarks on Polar">
+  <a href="https://ko-fi.com/matiashenaol">
+    <img src="https://img.shields.io/badge/Support_Tidemarks-Ko--fi-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white" alt="Support Tidemarks on Ko-fi">
   </a>
   <img src="https://img.shields.io/badge/macOS-14.0%2B-0E4A7B?style=for-the-badge" alt="macOS 14.0+">
 </p>
@@ -153,7 +153,7 @@ macOS Screen Recording permissions prevent automated terminal captures without e
 
 Tidemarks is free, local-first, and built independently. If it saves you time keeping Safari, Chrome, and Brave in sync, you can support its development:
 
-[![Support Tidemarks on Polar](https://img.shields.io/badge/Support_Tidemarks-Polar.sh-0E4A7B?style=for-the-badge&logo=heart&logoColor=white)](https://buy.polar.sh/polar_cl_maLxVPh5NOD1UNKFMwbmtbJoItJv12dW4c7rG12hxRp)
+[![Support Tidemarks on Ko-fi](https://img.shields.io/badge/Support_Tidemarks-Ko--fi-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/matiashenaol)
 
 ## Privacy Policy
 
