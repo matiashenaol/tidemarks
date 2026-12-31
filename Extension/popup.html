@@ -128,12 +128,13 @@
   </div>
 
   <div class="tabs">
-    <button id="tabMac" class="tab active">Mac Bridge</button>
-    <button id="tabCloud" class="tab">Cloud E2EE</button>
+    <button id="tabMac" class="tab active">Mac + Safari</button>
+    <button id="tabCloud" class="tab">Cloud Sync</button>
   </div>
 
   <!-- Tab 1: Local macOS Native Messaging Bridge -->
   <div id="panelMac" class="panel active">
+    <p id="macIntro" style="margin-top:0;font-size:11.5px;color:#334155;"></p>
     <p id="detail"></p>
     <div class="actions">
       <button id="syncNow" class="btn primary" disabled>Sync Now</button>
@@ -185,7 +186,7 @@
 
     <label class="check-row">
       <input id="cloudAutoSync" type="checkbox">
-      <span id="lblCloudAutoSync">Auto-sync every 15 min</span>
+      <span id="lblCloudAutoSync">Auto-sync on changes &amp; every 5 min</span>
     </label>
 
     <div class="actions">

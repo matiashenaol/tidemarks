@@ -2,53 +2,57 @@ const api = typeof browser !== "undefined" ? browser : chrome;
 
 const STRINGS = {
   en: {
-    connected: "Connected to Tidemarks",
-    connectedDetail: "Ready to sync bookmarks locally via the official bookmarks API.",
-    waiting: "Waiting for Tidemarks app",
-    waitingDetail: "Open the Tidemarks macOS app to connect, or use Cloud E2EE for Windows/Android.",
+    connected: "Connected to Tidemarks (Mac)",
+    connectedCloud: "Connected to Cloud Sync",
+    connectedDetail: "Ready to sync bookmarks locally with Safari (iCloud) and your Mac browsers.",
+    waiting: "Tidemarks Mac app not open",
+    waitingDetail: "Open the Tidemarks macOS app to sync with Safari/iCloud, or switch to Cloud Sync for Windows/Linux.",
+    macIntro: "For macOS & iPhone/iPad: syncs this browser locally with Safari (iCloud) via the Tidemarks Mac app.",
     syncNow: "Sync Now",
     syncSent: "Sync requested...",
     reconnect: "Reconnect",
     support: "♥ Support Tidemarks",
-    tabMac: "Mac Bridge",
+    tabMac: "Mac + Safari",
     tabCloud: "Cloud Sync",
-    cloudIntro: "Sync bookmarks across Windows, Linux, macOS & Firefox using your own private Google Drive, GitHub Gist, or WebDAV. Zero Tidemarks servers.",
+    cloudIntro: "For Windows, Linux or Mac (no app needed): merges & syncs bookmarks across your browsers using 1 private file in your own cloud.",
     lblProvider: "Your Private Storage",
-    signInGoogle: "Sign in with Google",
-    signingIn: "Signing in...",
+    signInGoogle: "Sign in with Google & Sync",
+    signingIn: "Signing in & syncing...",
     gdriveConnected: "✓ Google Drive connected",
     signOut: "Sign out",
     lblGistToken: "GitHub Token (gist scope)",
     lblWebdavUrl: "WebDAV Folder URL",
     lblWebdavUser: "Username",
     lblWebdavPass: "Password / App Password",
-    lblCloudAutoSync: "Auto-sync every 15 min",
-    saveSync: "Save & Sync Now",
+    lblCloudAutoSync: "Auto-sync on changes & every 5 min",
+    saveSync: "Sync Now",
     syncing: "Syncing...",
   },
   es: {
-    connected: "Conectado con Tidemarks",
-    connectedDetail: "Listo para sincronizar marcadores localmente con la API oficial.",
-    waiting: "Esperando la app Tidemarks",
-    waitingDetail: "Abre la app Tidemarks en macOS o usa Cloud E2EE para Windows/Android.",
+    connected: "Conectado con Tidemarks (Mac)",
+    connectedCloud: "Conectado con Nube privada",
+    connectedDetail: "Listo para sincronizar localmente con Safari (iCloud) y tus navegadores del Mac.",
+    waiting: "App Tidemarks (Mac) cerrada",
+    waitingDetail: "Abre Tidemarks en macOS para sincronizar con Safari/iCloud, o usa Nube privada en Windows/Linux.",
+    macIntro: "Para Mac y iPhone/iPad: sincroniza este navegador localmente con Safari (iCloud) usando la app Tidemarks.",
     syncNow: "Sincronizar",
     syncSent: "Sincronizando...",
     reconnect: "Reconectar",
     support: "♥ Apoyar Tidemarks",
-    tabMac: "Puente Mac",
+    tabMac: "Mac + Safari",
     tabCloud: "Nube privada",
-    cloudIntro: "Sincroniza marcadores entre Windows, Linux, macOS y Firefox usando tu propio Google Drive, GitHub Gist o WebDAV. Cero servidores de Tidemarks.",
+    cloudIntro: "Para Windows, Linux o Mac (sin app): combina y sincroniza tus marcadores entre navegadores en 1 solo archivo dentro de tu propia nube.",
     lblProvider: "Tu almacenamiento privado",
-    signInGoogle: "Iniciar sesión con Google",
-    signingIn: "Conectando...",
+    signInGoogle: "Iniciar sesión con Google y sincronizar",
+    signingIn: "Conectando y sincronizando...",
     gdriveConnected: "✓ Google Drive conectado",
     signOut: "Salir",
     lblGistToken: "Token de GitHub (permiso gist)",
     lblWebdavUrl: "URL de carpeta WebDAV",
     lblWebdavUser: "Usuario",
     lblWebdavPass: "Contraseña / App Password",
-    lblCloudAutoSync: "Auto-sincronizar cada 15 min",
-    saveSync: "Guardar y sincronizar",
+    lblCloudAutoSync: "Auto-sincronizar al cambiar y cada 5 min",
+    saveSync: "Sincronizar ahora",
     syncing: "Sincronizando...",
   },
 };
@@ -87,6 +91,7 @@ function applyLanguage() {
   $("langToggle").textContent = currentLang === "es" ? "EN" : "ES";
   $("tabMac").textContent = T.tabMac;
   $("tabCloud").textContent = T.tabCloud;
+  $("macIntro").textContent = T.macIntro;
   $("cloudIntro").textContent = T.cloudIntro;
   $("lblProvider").textContent = T.lblProvider;
   $("btnGoogleSignIn").textContent = T.signInGoogle;
@@ -110,21 +115,38 @@ function switchTab(which) {
   localStorage.setItem("tidemarks_tab", which);
 }
 
+function updateHeaderStatus() {
+  const T = STRINGS[currentLang] || STRINGS.en;
+  const macOk = !!(lastStatusRes && lastStatusRes.connected);
+  const cloudOk = !!(cloudCfg && cloudCfg.enabled && (
+    (cloudCfg.provider === "gdrive" && cloudCfg.gdriveToken) ||
+    (cloudCfg.provider === "gist" && cloudCfg.gistToken) ||
+    (cloudCfg.provider === "webdav" && cloudCfg.webdavUrl)
+  ));
+  if (macOk) {
+    $("dot").className = "dot ok";
+    $("status").textContent = T.connected;
+  } else if (cloudOk) {
+    $("dot").className = "dot ok";
+    $("status").textContent = T.connectedCloud;
+  } else {
+    $("dot").className = "dot err";
+    $("status").textContent = T.waiting;
+  }
+}
+
 function renderMacStatus(res) {
   lastStatusRes = res;
   const T = STRINGS[currentLang] || STRINGS.en;
   $("extId").textContent = (res && res.extensionId) || "";
   if (res && res.connected) {
-    $("dot").className = "dot ok";
-    $("status").textContent = T.connected;
     $("detail").textContent = T.connectedDetail;
     $("syncNow").disabled = false;
   } else {
-    $("dot").className = "dot err";
-    $("status").textContent = T.waiting;
     $("detail").textContent = (res && res.lastError) || T.waitingDetail;
     $("syncNow").disabled = true;
   }
+  updateHeaderStatus();
 }
 
 function updateProviderVisibility() {
@@ -159,6 +181,7 @@ function renderCloudConfig(cfg) {
   $("btnGoogleSignIn").classList.toggle("hidden", hasGoogleToken);
   $("gdriveConnectedRow").classList.toggle("hidden", !hasGoogleToken);
   updateProviderVisibility();
+  updateHeaderStatus();
 
   if (cfg.lastError) {
     showCloudStatus(cfg.lastError, "err");
@@ -233,13 +256,12 @@ $("btnGoogleSignIn").addEventListener("click", async () => {
   const T = STRINGS[currentLang] || STRINGS.en;
   $("btnGoogleSignIn").disabled = true;
   $("btnGoogleSignIn").textContent = T.signingIn;
-  await requestHostPermissionIfNeeded("gdrive");
+  showCloudStatus(T.signingIn);
   const res = await sendMsg({ type: "cloudGoogleSignIn" });
   $("btnGoogleSignIn").disabled = false;
   $("btnGoogleSignIn").textContent = T.signInGoogle;
   if (res && res.ok) {
     renderCloudConfig(res.config);
-    showCloudStatus(T.gdriveConnected, "ok");
   } else {
     showCloudStatus((res && res.error) || "Sign-in failed", "err");
   }

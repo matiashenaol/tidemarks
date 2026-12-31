@@ -1,7 +1,7 @@
 importScripts("sync_e2ee.js");
 
 const HOST_NAME = "app.tidemarks.bridge";
-const EXTENSION_VERSION = "1.2.1";
+const EXTENSION_VERSION = "1.2.2";
 
 let port = null;
 let connected = false;
@@ -83,15 +83,22 @@ function connect() {
 }
 
 function notifyLocalBookmarkChange() {
-  if (isApplyingRemoteOps || !connected || !port) return;
+  if (isApplyingRemoteOps) return;
   if (changeDebounceTimer) clearTimeout(changeDebounceTimer);
   changeDebounceTimer = setTimeout(() => {
-    if (connected && port && !isApplyingRemoteOps) {
+    if (isApplyingRemoteOps) return;
+    if (connected && port) {
       try {
         port.postMessage({ type: "bookmarksChanged" });
       } catch (_) {}
     }
-  }, 2000);
+    // Also push immediately to Private Cloud Sync if enabled
+    getCloudConfig().then((cfg) => {
+      if (cfg.enabled && !isCloudSyncing) {
+        runCloudE2EESync(false).catch(() => {});
+      }
+    }).catch(() => {});
+  }, 3000);
 }
 
 chrome.bookmarks.onCreated.addListener(notifyLocalBookmarkChange);
@@ -291,7 +298,7 @@ async function getCloudConfig() {
       enabled: false,
       provider: "gdrive", // gdrive | gist | webdav
       passphrase: "",
-      autoSyncMinutes: 15,
+      autoSyncMinutes: 5,
       gdriveToken: "",
       gdriveExpiresAt: 0,
       gdriveFileId: "",
@@ -322,21 +329,25 @@ async function updateCloudAutoSyncAlarm(cfg) {
     (cfg.provider === "gdrive" && !!cfg.gdriveToken) ||
     (cfg.provider === "gist" && !!cfg.gistToken) ||
     (cfg.provider === "webdav" && !!cfg.webdavUrl);
-  if (cfg.enabled && hasCreds && Number(cfg.autoSyncMinutes) >= 5) {
+  if (cfg.enabled && hasCreds && Number(cfg.autoSyncMinutes) >= 1) {
     chrome.alarms.create("tidemarks-cloud-autosync", {
-      periodInMinutes: Math.max(5, Number(cfg.autoSyncMinutes)),
+      periodInMinutes: Math.max(2, Number(cfg.autoSyncMinutes)),
     });
   }
 }
 
 async function googleSignInAndStore() {
   const tok = await TidemarksE2EE.signInGoogle(chrome, true);
-  return saveCloudConfig({
+  await saveCloudConfig({
+    enabled: true,
     provider: "gdrive",
     gdriveToken: tok.accessToken,
     gdriveExpiresAt: tok.expiresAt,
     lastError: "",
   });
+  // Immediately run initial safe-union sync right after signing in!
+  await runCloudE2EESync(false);
+  return getCloudConfig();
 }
 
 async function runCloudE2EESync(interactive = false) {
