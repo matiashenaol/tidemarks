@@ -38,7 +38,7 @@
 Install via Homebrew on macOS:
 
 ```bash
-brew install --cask matiashenaol/tidemarks/tidemarks
+brew tap matiashenaol/tidemarks https://github.com/matiashenaol/tidemarks.git && brew install --cask tidemarks
 ```
 
 Instead of replacing your browser's native bookmarks with a third-party cloud service, Tidemarks runs entirely on your Mac, compares bookmark trees incrementally, and applies only the minimal changes needed — letting iCloud Sync, Google Sync, Brave Sync, and Firefox Sync continue working normally.
