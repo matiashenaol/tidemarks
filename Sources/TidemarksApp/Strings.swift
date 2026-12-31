@@ -317,7 +317,7 @@ struct L10n {
         s("Tidemarks is free and 100% local. If it saves you time, you can support its development.",
           "Tidemarks es gratis y 100 % local. Si te ahorra tiempo, puedes apoyar su desarrollo.")
     }
-    var supportButton: String { s("Buy a Coffee / Donate", "Apoyar en Polar") }
+    var supportButton: String { s("Support on Ko-fi", "Apoyar en Ko-fi") }
 
     // MARK: - Auto-Sync
     var autoSyncSection: String { s("Automatic Sync", "Sincronización automática") }
