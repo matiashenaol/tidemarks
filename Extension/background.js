@@ -278,7 +278,7 @@ chrome.runtime.onMessage.addListener((req, _sender, sendResponse) => {
     return true;
   }
   if (req && req.type === "cloudSyncNow") {
-    runCloudE2EESync(!!req.interactive)
+    runCloudE2EESync(!!req.interactive, req.mode || "merge")
       .then((res) => sendResponse({ ok: true, ...res }))
       .catch((err) => sendResponse({ ok: false, error: String(err.message || err) }));
     return true;
@@ -350,7 +350,7 @@ async function googleSignInAndStore() {
   return getCloudConfig();
 }
 
-async function runCloudE2EESync(interactive = false) {
+async function runCloudE2EESync(interactive = false, mode = "merge") {
   if (isCloudSyncing) throw new Error("Cloud sync already in progress.");
   const cfg = await getCloudConfig();
 
@@ -370,10 +370,15 @@ async function runCloudE2EESync(interactive = false) {
 
     if (cfg.provider === "gdrive") {
       if (!gdriveToken || Date.now() >= gdriveExpiresAt) {
-        const tok = await TidemarksE2EE.signInGoogle(chrome, interactive);
-        gdriveToken = tok.accessToken;
-        gdriveExpiresAt = tok.expiresAt;
-        await saveCloudConfig({ gdriveToken, gdriveExpiresAt });
+        try {
+          const tok = await TidemarksE2EE.signInGoogle(chrome, interactive);
+          gdriveToken = tok.accessToken;
+          gdriveExpiresAt = tok.expiresAt;
+          await saveCloudConfig({ gdriveToken, gdriveExpiresAt });
+        } catch (_) {
+          if (!interactive) throw new Error("GOOGLE_SESSION_EXPIRED");
+          throw new Error("Google sign-in was cancelled.");
+        }
       }
       try {
         const r = await TidemarksE2EE.gdriveReadVault(gdriveToken);
@@ -381,13 +386,18 @@ async function runCloudE2EESync(interactive = false) {
         remoteEnvelope = r.envelope;
       } catch (err) {
         if (String(err.message) === "TOKEN_EXPIRED") {
-          const tok = await TidemarksE2EE.signInGoogle(chrome, interactive);
-          gdriveToken = tok.accessToken;
-          gdriveExpiresAt = tok.expiresAt;
-          await saveCloudConfig({ gdriveToken, gdriveExpiresAt });
-          const r = await TidemarksE2EE.gdriveReadVault(gdriveToken);
-          gdriveFileId = r.fileId;
-          remoteEnvelope = r.envelope;
+          try {
+            const tok = await TidemarksE2EE.signInGoogle(chrome, interactive);
+            gdriveToken = tok.accessToken;
+            gdriveExpiresAt = tok.expiresAt;
+            await saveCloudConfig({ gdriveToken, gdriveExpiresAt });
+            const r = await TidemarksE2EE.gdriveReadVault(gdriveToken);
+            gdriveFileId = r.fileId;
+            remoteEnvelope = r.envelope;
+          } catch (_) {
+            if (!interactive) throw new Error("GOOGLE_SESSION_EXPIRED");
+            throw err;
+          }
         } else {
           throw err;
         }
@@ -412,9 +422,20 @@ async function runCloudE2EESync(interactive = false) {
       }
     }
 
-    const mergedPortable = remotePortable
-      ? TidemarksE2EE.threeWayMergeTrees(baseTree, localPortable, remotePortable)
-      : localPortable;
+    // Choose target tree based on user's selected mode:
+    // - "merge" (default): 3-way incremental merge / safe first-sync union
+    // - "pushMaster": this browser is master (overwrites cloud vault)
+    // - "pullMaster": cloud is master (overwrites this browser)
+    let mergedPortable;
+    if (mode === "pushMaster") {
+      mergedPortable = localPortable;
+    } else if (mode === "pullMaster" && remotePortable) {
+      mergedPortable = remotePortable;
+    } else {
+      mergedPortable = remotePortable
+        ? TidemarksE2EE.threeWayMergeTrees(baseTree, localPortable, remotePortable)
+        : localPortable;
+    }
 
     const localOps = await TidemarksE2EE.applyPortableTreeDiff(
       localNative,

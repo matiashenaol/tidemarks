@@ -24,9 +24,14 @@ const STRINGS = {
     lblWebdavUrl: "WebDAV Folder URL",
     lblWebdavUser: "Username",
     lblWebdavPass: "Password / App Password",
+    lblSyncMode: "Sync Mode",
+    optMerge: "Safe Two-Way Merge (Recommended)",
+    optPush: "This browser is Master (overwrite cloud)",
+    optPull: "Cloud is Master (replace this browser)",
     lblCloudAutoSync: "Auto-sync on changes & every 5 min",
     saveSync: "Sync Now",
     syncing: "Syncing...",
+    sessionExpired: "Google session expired — click Sync Now to reconnect.",
   },
   es: {
     connected: "Conectado con Tidemarks (Mac)",
@@ -51,9 +56,14 @@ const STRINGS = {
     lblWebdavUrl: "URL de carpeta WebDAV",
     lblWebdavUser: "Usuario",
     lblWebdavPass: "Contraseña / App Password",
+    lblSyncMode: "Modo de sincronización",
+    optMerge: "Fusión bidireccional segura (Recomendado)",
+    optPush: "Este navegador es maestro (sobrescribir nube)",
+    optPull: "La nube es maestra (reemplazar este navegador)",
     lblCloudAutoSync: "Auto-sincronizar al cambiar y cada 5 min",
     saveSync: "Sincronizar ahora",
     syncing: "Sincronizando...",
+    sessionExpired: "Sesión de Google expirada — pulsa Sincronizar ahora para reconectar.",
   },
 };
 
@@ -101,6 +111,10 @@ function applyLanguage() {
   $("lblWebdavUrl").textContent = T.lblWebdavUrl;
   $("lblWebdavUser").textContent = T.lblWebdavUser;
   $("lblWebdavPass").textContent = T.lblWebdavPass;
+  $("lblSyncMode").textContent = T.lblSyncMode;
+  $("optMerge").textContent = T.optMerge;
+  $("optPush").textContent = T.optPush;
+  $("optPull").textContent = T.optPull;
   $("lblCloudAutoSync").textContent = T.lblCloudAutoSync;
   $("btnCloudSync").textContent = T.saveSync;
   if (lastStatusRes) renderMacStatus(lastStatusRes);
@@ -184,7 +198,8 @@ function renderCloudConfig(cfg) {
   updateHeaderStatus();
 
   if (cfg.lastError) {
-    showCloudStatus(cfg.lastError, "err");
+    const T = STRINGS[currentLang] || STRINGS.en;
+    showCloudStatus(cfg.lastError === "GOOGLE_SESSION_EXPIRED" ? T.sessionExpired : cfg.lastError, "err");
   } else if (cfg.lastSyncSummary) {
     const stamp = cfg.lastSyncAt ? new Date(cfg.lastSyncAt).toLocaleTimeString() : "";
     showCloudStatus(`✓ ${cfg.lastSyncSummary}${stamp ? " · " + stamp : ""}`, "ok");
@@ -305,12 +320,16 @@ $("btnCloudSync").addEventListener("click", async () => {
     },
   });
 
-  const res = await sendMsg({ type: "cloudSyncNow", interactive: true });
+  const mode = $("cloudSyncMode").value || "merge";
+  const res = await sendMsg({ type: "cloudSyncNow", interactive: true, mode });
   $("btnCloudSync").disabled = false;
   $("btnCloudSync").textContent = T.saveSync;
   if (res && res.ok) {
+    // Always reset one-shot master mode back to safe merge so future syncs never overwrite accidentally
+    $("cloudSyncMode").value = "merge";
     showCloudStatus(`✓ ${res.summary}`, "ok");
   } else {
-    showCloudStatus((res && res.error) || "Sync failed", "err");
+    const errTxt = (res && res.error === "GOOGLE_SESSION_EXPIRED") ? T.sessionExpired : ((res && res.error) || "Sync failed");
+    showCloudStatus(errTxt, "err");
   }
 });

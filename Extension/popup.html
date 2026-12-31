@@ -184,6 +184,15 @@
       </div>
     </div>
 
+    <div class="field">
+      <label id="lblSyncMode" for="cloudSyncMode">Sync Mode</label>
+      <select id="cloudSyncMode">
+        <option id="optMerge" value="merge">Safe Two-Way Merge (Recommended)</option>
+        <option id="optPush" value="pushMaster">This browser is Master (overwrite cloud)</option>
+        <option id="optPull" value="pullMaster">Cloud is Master (replace this browser)</option>
+      </select>
+    </div>
+
     <label class="check-row">
       <input id="cloudAutoSync" type="checkbox">
       <span id="lblCloudAutoSync">Auto-sync on changes &amp; every 5 min</span>
